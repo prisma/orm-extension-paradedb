@@ -4,7 +4,7 @@
  * extension and register the invariantId for the BM25 full-text search
  * surface downstream consumers depend on.
  *
- * The contract IR (see `<package>/src/contract/contract.json`) declares no tables or
+ * The contract IR (see `<package>/src/contract.json`) declares no tables or
  * native types — paradedb ships none of its own. The single op here
  * carries the `CREATE EXTENSION IF NOT EXISTS pg_search` DDL plus pre-
  * and postconditions; downstream BM25 indexes in user contracts rely on
@@ -15,15 +15,15 @@
  *
  * Authoring loop: this file is hand-edited (Path B — see
  * `docs/architecture docs/adrs/ADR 212 - Contract spaces.md`,
- * on-disk-in-package authoring section). The CLI's `migration plan`
+ * contract-space package layout section). The CLI's `migration plan`
  * command refuses to scaffold this directory because paradedb's
  * contract has no tables / models for the planner to diff. The migration
  * directory + Migration subclass + a seed `migration.json` were authored
- * by hand; `pnpm tsx migrations/paradedb/<dirName>/migration.ts` then
+ * by hand; `pnpm tsx migrations/<dirName>/migration.ts` then
  * re-emits `ops.json` + `migration.json` deterministically.
  */
 import { Migration, MigrationCLI, rawSql } from '@prisma-next/target-postgres/migration';
-import { PARADEDB_INVARIANTS } from '../../../src/core/constants';
+import { PARADEDB_INVARIANTS } from '../../src/core/constants';
 
 export default class M extends Migration {
   override describe() {

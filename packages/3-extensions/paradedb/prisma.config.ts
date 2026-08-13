@@ -13,23 +13,26 @@
  */
 
 import postgresAdapter from '@internal/adapter-postgres/control';
-import { defineConfig } from '@internal/cli/config-types';
+import { defineConfig as ormConfig } from '@internal/cli/config-types';
 import sql from '@internal/family-sql/control';
 import { emptyContract } from '@internal/sql-contract-ts/config-types';
 import postgres from '@internal/target-postgres/control';
 import { postgresCreateNamespace } from '@internal/target-postgres/types';
+import { defineConfig } from '@prisma/cli-engine';
 
 export default defineConfig({
-  family: sql,
-  target: postgres,
-  adapter: postgresAdapter,
-  // migrations-only contract space: installs pg_search via migrations, contributes no app-visible schema
-  contract: emptyContract({
-    output: 'src/contract.json',
+  orm: ormConfig({
+    family: sql,
     target: postgres,
-    createNamespace: postgresCreateNamespace,
+    adapter: postgresAdapter,
+    // migrations-only contract space: installs pg_search via migrations, contributes no app-visible schema
+    contract: emptyContract({
+      output: 'src/contract.json',
+      target: postgres,
+      createNamespace: postgresCreateNamespace,
+    }),
+    migrations: {
+      dir: 'migrations',
+    },
   }),
-  migrations: {
-    dir: 'migrations',
-  },
 });

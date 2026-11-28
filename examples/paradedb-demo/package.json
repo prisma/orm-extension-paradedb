@@ -11,11 +11,12 @@
     "db:drop": "tsx scripts/drop-db.ts",
     "seed": "tsx scripts/seed.ts",
     "start": "tsx src/main.ts",
-    "docker:up": "docker compose up -d",
+    "docker:up": "docker compose up -d --wait",
     "docker:down": "docker compose down -v",
+    "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project tsconfig.contract.json",
+    "lint": "biome check . --error-on-warnings",
     "test": "vitest run",
-    "typecheck": "tsc --project tsconfig.json --noEmit",
-    "lint": "biome check . --error-on-warnings"
+    "test:database": "vitest run --config vitest.database.config.ts"
   },
   "dependencies": {
     "@prisma/orm-extension-paradedb": "workspace:*",

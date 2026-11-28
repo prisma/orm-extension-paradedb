@@ -1,0 +1,10 @@
+// use prisma-8
+
+namespace public {
+  model User {
+    id    Int    @id
+    email String
+
+    @@map("user")
+  }
+}

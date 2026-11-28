@@ -1,4 +1,6 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
-  "extends": "//"
+  "root": false,
+  "extends": "//",
+  "plugins": ["../../biome-plugins/no-bare-cast.grit", "../../biome-plugins/no-bare-throw.grit"]
 }

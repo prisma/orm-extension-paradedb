@@ -1,0 +1,14 @@
+// Reports value-level `as` casts outside tests, except `as const`.
+//
+// Anchored on `TsAsExpression`, so the `as` in import and export aliases
+// (`import type { Contract as End }`) is not matched. Biome's GritQL regexes
+// are full matches, so the file patterns need a `.*` prefix; they mirror the
+// test-file overrides in `biome.jsonc`.
+language js
+
+TsAsExpression(ty=$ty) as $cast where {
+  not $ty <: r"^const$",
+  not $filename <: r".*\.(?:test|test-d)\.ts",
+  not $filename <: r".*/test/.*\.ts",
+  register_diagnostic(span=$cast, message="no-bare-cast: bare `as` cast; narrow with a type predicate or use castAs/blindCast from @prisma/orm-framework/utils/casts, or rewrite to eliminate the cast", severity="error")
+}

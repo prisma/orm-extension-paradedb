@@ -13,6 +13,7 @@ catalog:
   '@biomejs/biome': 2.6.6
   '@prisma/cli-engine': 0.10.4
   '@types/node': 26.1.2
+  '@vitest/coverage-v8': 5.0.0-rc.2
   '@types/pg': 8.20.4
   arktype: ^2.2.9
   dotenv: ^17.4.2
@@ -30,6 +31,7 @@ minimumReleaseAge: 1440
 
 minimumReleaseAgeExclude:
   - '@prisma/cli-engine'
+  - '@prisma/orm-extension-pgvector'
   - '@prisma/orm-family-sql'
   - '@prisma/orm-framework'
   - '@prisma/orm-postgres'

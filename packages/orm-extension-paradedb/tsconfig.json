@@ -4,5 +4,5 @@
     "rootDir": "."
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "migrations/*/migration.ts", "*.config.ts"],
-  "exclude": ["dist"]
+  "exclude": ["dist", "test/declaration-emit", "test/fixtures"]
 }

@@ -1,0 +1,58 @@
+import { execFile } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const demoDirectory = fileURLToPath(new URL('..', import.meta.url));
+
+function prisma(cwd: string, args: readonly string[]) {
+  return new Promise<{ readonly exitCode: number; readonly output: string }>((resolve) => {
+    execFile(
+      join(demoDirectory, 'node_modules', '.bin', 'prisma'),
+      [...args],
+      { cwd },
+      (error, stdout, stderr) => {
+        resolve({ exitCode: error === null ? 0 : 1, output: `${stdout}\n${stderr}` });
+      },
+    );
+  });
+}
+
+describe("the demo's contract, with a bm25 index", () => {
+  it('prints as PSL that emits the committed contract', async () => {
+    const scratch = join(demoDirectory, '.scratch');
+    mkdirSync(scratch, { recursive: true });
+    const directory = mkdtempSync(join(scratch, 'round-trip-'));
+    try {
+      const print = await prisma(demoDirectory, [
+        'contract',
+        'print',
+        '--output',
+        join(directory, 'printed.prisma'),
+      ]);
+      expect(print.exitCode, print.output).toBe(0);
+      expect(readFileSync(join(directory, 'printed.prisma'), 'utf8')).toContain('type: "bm25"');
+
+      copyFileSync(
+        join(demoDirectory, 'test', 'fixtures', 'round-trip', 'prisma.config.ts'),
+        join(directory, 'prisma.config.ts'),
+      );
+      const emit = await prisma(directory, [
+        'contract',
+        'emit',
+        '--config',
+        'prisma.config.ts',
+        '--output-path',
+        'out',
+      ]);
+      expect(emit.exitCode, emit.output).toBe(0);
+
+      expect(JSON.parse(readFileSync(join(directory, 'out', 'contract.json'), 'utf8'))).toEqual(
+        JSON.parse(readFileSync(join(demoDirectory, 'src', 'prisma', 'contract.json'), 'utf8')),
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

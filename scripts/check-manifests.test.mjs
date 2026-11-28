@@ -61,7 +61,7 @@ describe('ormVersionProblems', () => {
     );
   });
 
-  it('ignores extension packages', () => {
+  it("ignores this repository's own package", () => {
     deepStrictEqual(
       ormVersionProblems(
         { dependencies: { '@prisma/orm-extension-paradedb': 'workspace:*' } },

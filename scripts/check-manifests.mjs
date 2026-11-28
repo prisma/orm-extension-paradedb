@@ -41,7 +41,7 @@ function dependencyEntries(manifest) {
 }
 
 function isOrmPackage(name) {
-  return name.startsWith(ORM_SCOPE) && !name.startsWith('@prisma/orm-extension-');
+  return name.startsWith(ORM_SCOPE) && name !== '@prisma/orm-extension-paradedb';
 }
 
 export function privatePackageProblems(manifest) {

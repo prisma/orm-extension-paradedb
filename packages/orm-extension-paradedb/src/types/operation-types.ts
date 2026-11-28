@@ -1,8 +1,11 @@
 import type {
   QueryOperationTypesFunction,
   SqlQueryOperationTypes,
-} from '@internal/sql-contract/types';
-import type { CodecExpression, Expression } from '@internal/sql-relational-core/expression';
+} from '@prisma/orm-family-sql/contract/types';
+import type {
+  CodecExpression,
+  Expression,
+} from '@prisma/orm-family-sql/relational-core/expression';
 import type { ParadeDbProximityChain } from '../core/proximity-chain';
 
 type CodecTypesBase = Record<string, { readonly input: unknown; readonly output: unknown }>;

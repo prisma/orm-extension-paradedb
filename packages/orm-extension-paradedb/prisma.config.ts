@@ -12,18 +12,18 @@
  * @see docs/architecture docs/adrs/ADR 212 - Contract spaces.md
  */
 
-import postgresAdapter from '@internal/adapter-postgres/control';
-import { defineConfig as ormConfig } from '@internal/cli/config-types';
-import sql from '@internal/family-sql/control';
+import { definePrismaConfig } from '@prisma/cli-engine';
+import { prismaContract } from '@prisma/orm-family-sql/contract-psl/provider';
+import sql from '@prisma/orm-family-sql/family/control';
 import {
   postgres15,
   postgresContractCapabilities,
   postgresDriver,
-} from '@internal/postgres/config';
-import { prismaContract } from '@internal/sql-contract-psl/provider';
-import postgres from '@internal/target-postgres/control';
-import { postgresCreateNamespace } from '@internal/target-postgres/types';
-import { definePrismaConfig } from '@prisma/cli-engine';
+} from '@prisma/orm-postgres/config';
+import postgresAdapter from '@prisma/orm-target-postgres/adapter/control';
+import postgres from '@prisma/orm-target-postgres/target/control';
+import { postgresCreateNamespace } from '@prisma/orm-target-postgres/target/types';
+import { defineConfig as ormConfig } from '@prisma/orm-toolchain/cli/config-types';
 
 export default definePrismaConfig({
   orm: ormConfig({
@@ -40,7 +40,7 @@ export default definePrismaConfig({
     },
     migrations: {
       dir: 'migrations',
-      module: '@internal/target-postgres/migration',
+      module: '@prisma/orm-target-postgres/target/migration',
     },
   }),
 });

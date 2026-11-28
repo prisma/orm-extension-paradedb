@@ -1,5 +1,8 @@
-import type { StructuredError, StructuredErrorOptions } from '@internal/utils/structured-error';
-import { structuredError } from '@internal/utils/structured-error';
+import type {
+  StructuredError,
+  StructuredErrorOptions,
+} from '@prisma/orm-framework/utils/structured-error';
+import { structuredError } from '@prisma/orm-framework/utils/structured-error';
 
 export type ParadeDbErrorCode = `PARADEDB.${ParadeDbSubcode}`;
 

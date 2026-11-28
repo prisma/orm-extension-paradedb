@@ -1,11 +1,15 @@
-import { defineConfig } from '@repo/tsdown';
+import { defineConfig } from 'tsdown';
 
 export default defineConfig({
-  entry: [
-    'src/exports/control.ts',
-    'src/exports/index-types.ts',
-    'src/exports/operation-types.ts',
-    'src/exports/pack.ts',
-    'src/exports/runtime.ts',
-  ],
+  entry: {
+    control: 'src/exports/control.ts',
+    'index-types': 'src/exports/index-types.ts',
+    'operation-types': 'src/exports/operation-types.ts',
+    pack: 'src/exports/pack.ts',
+    runtime: 'src/exports/runtime.ts',
+  },
+  dts: { enabled: true, sourcemap: true },
+  sourcemap: true,
+  deps: { neverBundle: true },
+  tsconfig: 'tsconfig.prod.json',
 });

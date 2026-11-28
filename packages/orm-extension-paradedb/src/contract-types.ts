@@ -1,4 +1,10 @@
 export type {
+  ColumnTypesFromStorage,
+  ContractWithTypeMaps,
+  RelationKeys,
+  TypeMaps,
+} from '@prisma/orm-family-sql/contract/types';
+export type {
   Contract,
   ExecutionHashBase,
   FieldTypesFromDomain,
@@ -6,10 +12,4 @@ export type {
   ProfileHashBase,
   StorageHashBase,
   ValueObjectTypesFromStorage,
-} from '@internal/contract/types';
-export type {
-  ColumnTypesFromStorage,
-  ContractWithTypeMaps,
-  RelationKeys,
-  TypeMaps,
-} from '@internal/sql-contract/types';
+} from '@prisma/orm-framework/contract/types';

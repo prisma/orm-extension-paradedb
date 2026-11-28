@@ -1,49 +1,48 @@
 {
-  "name": "@internal/extension-paradedb",
-  "private": true,
-  "version": "8.0.0-rc.25",
+  "name": "@prisma/orm-extension-paradedb",
+  "version": "0.18.0",
+  "description": "ParadeDB BM25 full-text search indexes and operators for Prisma 8",
   "license": "Apache-2.0",
+  "keywords": [
+    "prisma-orm-extension"
+  ],
   "type": "module",
   "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build:contract-space": "prisma contract emit",
     "build": "tsdown",
     "test": "vitest run",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "lint": "biome check . --error-on-warnings",
-    "lint:fix": "biome check --write .",
-    "lint:fix:unsafe": "biome check --write --unsafe .",
-    "clean": "rm -rf dist dist-tsc dist-tsc-prod coverage .tmp-output"
+    "clean": "rm -rf dist dist-tsc dist-tsc-prod coverage"
   },
   "dependencies": {
-    "@internal/contract": "workspace:8.0.0-rc.25",
-    "@internal/contract-authoring": "workspace:8.0.0-rc.25",
-    "@internal/family-sql": "workspace:8.0.0-rc.25",
-    "@internal/framework-components": "workspace:8.0.0-rc.25",
-    "@internal/migration-tools": "workspace:8.0.0-rc.25",
-    "@internal/sql-contract": "workspace:8.0.0-rc.25",
-    "@internal/sql-operations": "workspace:8.0.0-rc.25",
-    "@internal/sql-relational-core": "workspace:8.0.0-rc.25",
-    "@internal/sql-runtime": "workspace:8.0.0-rc.25",
-    "@internal/utils": "workspace:8.0.0-rc.25",
-    "arktype": "^2.2.9"
+    "arktype": "catalog:"
   },
   "devDependencies": {
-    "@internal/adapter-postgres": "workspace:8.0.0-rc.25",
-    "@internal/cli": "workspace:8.0.0-rc.25",
-    "@internal/operations": "workspace:8.0.0-rc.25",
-    "@internal/postgres": "workspace:8.0.0-rc.25",
-    "@internal/sql-contract-psl": "workspace:8.0.0-rc.25",
-    "@internal/target-postgres": "workspace:8.0.0-rc.25",
-    "@prisma/cli-engine": "0.10.4",
-    "@repo/test-utils": "workspace:8.0.0-rc.25",
-    "@repo/tsconfig": "workspace:8.0.0-rc.25",
-    "@repo/tsdown": "workspace:8.0.0-rc.25",
+    "@prisma/cli-engine": "catalog:",
+    "@prisma/orm-family-sql": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-framework": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-postgres": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-target-postgres": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-toolchain": "8.0.0-rc.25-dev.25",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "pg": "catalog:",
+    "prisma": "catalog:",
+    "temporal-polyfill": "catalog:",
     "tsdown": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "@prisma/orm-family-sql": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-framework": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-toolchain": "8.0.0-rc.25-dev.25",
     "typescript": ">=5.9"
   },
   "peerDependenciesMeta": {
@@ -51,10 +50,6 @@
       "optional": true
     }
   },
-  "files": [
-    "dist",
-    "src"
-  ],
   "exports": {
     "./control": "./dist/control.mjs",
     "./index-types": "./dist/index-types.mjs",
@@ -71,7 +66,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/prisma/orm.git",
-    "directory": "packages/3-extensions/paradedb"
+    "url": "https://github.com/prisma/orm-extension-paradedb.git",
+    "directory": "packages/orm-extension-paradedb"
   }
 }

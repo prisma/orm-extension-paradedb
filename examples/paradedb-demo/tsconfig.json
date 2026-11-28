@@ -1,9 +1,5 @@
 {
-  "extends": ["@repo/tsconfig/base"],
-  "compilerOptions": {
-    "outDir": "dist",
-    "lib": ["ES2022"]
-  },
+  "extends": "../../tsconfig.base.json",
   "include": [
     "src/**/*.ts",
     "test/**/*.ts",

@@ -1,8 +1,11 @@
-import { EMPTY_CONTRACT_HASH } from '@internal/migration-tools/constants';
-import { computeMigrationHash } from '@internal/migration-tools/hash';
-import { findPathWithDecision, reconstructGraph } from '@internal/migration-tools/migration-graph';
-import { assertDescriptorSelfConsistency } from '@internal/migration-tools/spaces';
-import { sqlContractCanonicalizationHooks } from '@internal/sql-contract/canonicalization-hooks';
+import { sqlContractCanonicalizationHooks } from '@prisma/orm-family-sql/contract/canonicalization-hooks';
+import { EMPTY_CONTRACT_HASH } from '@prisma/orm-toolchain/migration-tools/constants';
+import { computeMigrationHash } from '@prisma/orm-toolchain/migration-tools/hash';
+import {
+  findPathWithDecision,
+  reconstructGraph,
+} from '@prisma/orm-toolchain/migration-tools/migration-graph';
+import { assertDescriptorSelfConsistency } from '@prisma/orm-toolchain/migration-tools/spaces';
 import { describe, expect, it } from 'vitest';
 import searchPathInstallOps from '../migrations/20261106T1401_install_pg_search_on_search_path/ops.json' with {
   type: 'json',

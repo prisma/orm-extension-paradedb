@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node
-import { Migration, MigrationCLI } from '@internal/target-postgres/migration';
+import { Migration, MigrationCLI } from '@prisma/orm-target-postgres/target/migration';
 import type { Contract as Start } from '../snapshots/0c0734babd6eeb868fee1f281ca96963022475611560e9f170f465daa35f8599/contract';
 import startContract from '../snapshots/0c0734babd6eeb868fee1f281ca96963022475611560e9f170f465daa35f8599/contract.json' with {
   type: 'json',

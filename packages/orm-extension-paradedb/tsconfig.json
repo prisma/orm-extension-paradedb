@@ -1,9 +1,8 @@
 {
-  "extends": ["@repo/tsconfig/base"],
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": ".",
-    "outDir": "dist"
+    "rootDir": "."
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "migrations/*/migration.ts", "*.config.ts"],
   "exclude": ["dist"]
 }

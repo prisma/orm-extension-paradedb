@@ -1,4 +1,4 @@
-import type { SqlRuntimeExtensionDescriptor } from '@internal/sql-runtime';
+import type { SqlRuntimeExtensionDescriptor } from '@prisma/orm-family-sql/runtime';
 import { paradedbPackMeta, paradedbQueryOperations } from '../core/descriptor-meta';
 
 const paradedbRuntimeDescriptor: SqlRuntimeExtensionDescriptor<'postgres'> = {

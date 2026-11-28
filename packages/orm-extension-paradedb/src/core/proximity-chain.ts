@@ -1,6 +1,10 @@
-import { type AnyExpression, LiteralExpr, OperationExpr } from '@internal/sql-relational-core/ast';
-import { type Expression, toExpr } from '@internal/sql-relational-core/expression';
-import { InternalError } from '@internal/utils/internal-error';
+import {
+  type AnyExpression,
+  LiteralExpr,
+  OperationExpr,
+} from '@prisma/orm-family-sql/relational-core/ast';
+import { type Expression, toExpr } from '@prisma/orm-family-sql/relational-core/expression';
+import { InternalError } from '@prisma/orm-framework/utils/internal-error';
 import { paradeDbError } from './errors';
 
 const TEXT = 'pg/text@1' as const;

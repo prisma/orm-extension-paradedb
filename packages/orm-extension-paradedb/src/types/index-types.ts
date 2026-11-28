@@ -1,4 +1,4 @@
-import { defineIndexTypes } from '@internal/sql-contract/index-types';
+import { defineIndexTypes } from '@prisma/orm-family-sql/contract/index-types';
 import { type } from 'arktype';
 
 export const paradedbIndexTypes = defineIndexTypes().add('bm25', {

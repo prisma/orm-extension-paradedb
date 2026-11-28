@@ -10,9 +10,9 @@
  * The descriptor wires those JSON artefacts via JSON-import declarations
  * so they flow through the consuming application's module resolver
  * without filesystem assumptions, and synthesises the canonical
- * {@link import('@internal/framework-components/control').MigrationPackage}
+ * `MigrationPackage`
  * shape for the framework's runner / verifier to consume. Readers in
- * `@internal/migration-tools` add `dirPath` when loading from disk
+ * `@prisma/orm-toolchain/migration-tools` add `dirPath` when loading from disk
  * (`OnDiskMigrationPackage`); descriptor-bundled packages do not need
  * it because the framework reads them directly from the descriptor.
  *
@@ -23,14 +23,14 @@
  *   - `queryOperations` — BM25 full-text search operations registered
  *     via `paradedbQueryOperations()`.
  *
- * @see docs/architecture docs/adrs/ADR 212 - Contract spaces.md
+ * @see https://github.com/prisma/orm/blob/main/docs/architecture%20docs/adrs/ADR%20212%20-%20Contract%20spaces.md
  *   (contract-space package layout convention).
  */
 
-import type { Contract } from '@internal/contract/types';
-import type { SqlControlExtensionDescriptor } from '@internal/family-sql/control';
-import { contractSpaceFromJson } from '@internal/migration-tools/spaces';
-import type { SqlStorage } from '@internal/sql-contract/types';
+import type { SqlStorage } from '@prisma/orm-family-sql/contract/types';
+import type { SqlControlExtensionDescriptor } from '@prisma/orm-family-sql/family/control';
+import type { Contract } from '@prisma/orm-framework/contract/types';
+import { contractSpaceFromJson } from '@prisma/orm-toolchain/migration-tools/spaces';
 import baselineMetadata from '../../migrations/20260601T0000_install_pg_search_extension/migration.json' with {
   type: 'json',
 };

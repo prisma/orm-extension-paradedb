@@ -1,4 +1,4 @@
-import { isStructuredError } from '@internal/utils/structured-error';
+import { isStructuredError } from '@prisma/orm-framework/utils/structured-error';
 import { describe, expect, it } from 'vitest';
 import { ParadeDbProximityChain } from '../src/core/proximity-chain';
 import paradedbDescriptor from '../src/exports/runtime';

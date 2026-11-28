@@ -17,6 +17,7 @@ This repository holds `@prisma/orm-extension-paradedb`, the ParadeDB BM25 full-t
 - **Node.js:** use the shell's Node. Do not run a version switcher. If `node -v` does not satisfy `engines.node`, report it.
 - Use `pnpm`, never `npm` or `npx`.
 - Use `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test`, not hand-written `tsc` or `vitest` commands.
+- A test that needs a database fails, with a message on how to start one, when it has none. It never skips.
 - Use arktype, not zod.
 - No file extensions in TypeScript imports.
 - No `any`. No `@ts-expect-error` outside negative type tests, and never `@ts-nocheck`. Never suppress a Biome rule.
@@ -34,8 +35,12 @@ pnpm install               # also installs the git hooks
 pnpm build                 # build the package
 pnpm typecheck
 pnpm lint                  # pnpm lint:fix fixes what it can
-pnpm test                  # unit tests; the demo's database test needs DATABASE_URL
+pnpm test                  # unit tests (run pnpm build first)
+pnpm test:database         # against a ParadeDB server: see CONTRIBUTING.md
+pnpm fixtures:check        # committed contracts and migrations match their sources
 ```
+
+CONTRIBUTING.md lists every check CI runs.
 
 In `packages/orm-extension-paradedb`, `pnpm build:contract-space` re-emits the extension's contract after a change to `src/contract.prisma`.
 

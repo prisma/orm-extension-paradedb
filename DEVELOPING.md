@@ -15,7 +15,10 @@ packages/orm-extension-paradedb/   the published package
   prisma.config.ts                 the config `prisma contract emit` reads, written with @prisma/orm-postgres/config
   tsconfig.contract.json           typechecks the emitted contract.d.ts files without skipLibCheck
   test/                            unit tests
+  test/database/                   tests against a ParadeDB server, through the prisma CLI
 examples/paradedb-demo/            an application that uses the package from the workspace
+  test/database/                   BM25 searches against a ParadeDB server
+scripts/                           the repository's checks, run by CI and by hand
 ```
 
 The package is hand-written TypeScript, built with tsdown into `dist/`, which is all that is published.
@@ -27,6 +30,49 @@ Every import of Prisma ORM code goes through a published `@prisma/orm-*` entrypo
 Why: this is the first Prisma 8 extension built outside the ORM repository, and it is built the way any outside author would build one. It must be possible to build, test and publish it from npm alone, and to hand it to another team. When the published packages lack something, we find out here first, and so does the ORM team. The ORM repository records the same rule for library integrations in [ADR 328](https://github.com/prisma/orm/blob/main/docs/architecture%20docs/adrs/ADR%20328%20-%20A%20library%20integration%20uses%20only%20published%20entrypoints%20and%20its%20models%20live%20in%20the%20application%20contract.md).
 
 When the published packages lack something you need, do not reach into a package's `dist` or copy private code. Write a small substitute in this package, and record the gap below, so that it can be closed in the ORM repository.
+
+### The entrypoints this repository imports
+
+These are every `@prisma/orm-*` subpath imported here. The Prisma ORM repository may rename or remove published paths before release 8.0, so this list shows its maintainers what an outside extension relies on. `pnpm lint:entrypoints` fails when the list and the imports differ.
+
+The package's `src/` folder:
+
+<!-- entrypoints:shipped -->
+- `@prisma/orm-family-sql/contract/index-types`
+- `@prisma/orm-family-sql/contract/types`
+- `@prisma/orm-family-sql/family/control`
+- `@prisma/orm-family-sql/relational-core/ast`
+- `@prisma/orm-family-sql/relational-core/expression`
+- `@prisma/orm-family-sql/runtime`
+- `@prisma/orm-framework/contract/types`
+- `@prisma/orm-framework/utils/internal-error`
+- `@prisma/orm-framework/utils/structured-error`
+- `@prisma/orm-postgres/contract-types`
+- `@prisma/orm-toolchain/migration-tools/spaces`
+<!-- /entrypoints:shipped -->
+
+The contract build, the migrations, the tests and the demo also import:
+
+<!-- entrypoints:development -->
+- `@prisma/orm-family-sql/contract-psl/provider`
+- `@prisma/orm-family-sql/contract/canonicalization-hooks`
+- `@prisma/orm-family-sql/operations`
+- `@prisma/orm-family-sql/orm-client`
+- `@prisma/orm-framework/utils/defined`
+- `@prisma/orm-postgres/adapter/column-types`
+- `@prisma/orm-postgres/config`
+- `@prisma/orm-postgres/contract-builder`
+- `@prisma/orm-postgres/orm-client`
+- `@prisma/orm-postgres/runtime`
+- `@prisma/orm-postgres/static`
+- `@prisma/orm-target-postgres/target/migration`
+- `@prisma/orm-target-postgres/target/pack`
+- `@prisma/orm-target-postgres/target/prisma7-binding`
+- `@prisma/orm-target-postgres/target/types`
+- `@prisma/orm-toolchain/migration-tools/constants`
+- `@prisma/orm-toolchain/migration-tools/hash`
+- `@prisma/orm-toolchain/migration-tools/migration-graph`
+<!-- /entrypoints:development -->
 
 ### How the package depends on the ORM
 
@@ -63,6 +109,18 @@ The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/o
 What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
 
 Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the peer version, so there is one copy. They must equal the peer version exactly. They exist only while no `prisma` release depends on the same toolchain as the peers: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets.
+
+### A Prisma schema contract cannot use the `bm25` index type through the config
+
+An application whose contract is a `.prisma` file, configured with `defineConfig` from `@prisma/orm-postgres/config`, gets `CONTRACT.VALIDATION_FAILED` for `@@index(..., type: "bm25", ...)`: "uses unregistered index type". The config's `extensions` carry the control descriptor, which has no index types, and `defineConfig` gives the Prisma schema source no extension packs. `prisma contract print` writes exactly that PSL for the demo's TypeScript contract, so print's promise that emitting its output gives the same contract does not hold for a contract with a `bm25` index.
+
+Workaround: the demo's round-trip test builds the contract entry with `prismaContract` from `@prisma/orm-family-sql/contract-psl/provider`, which takes `composedExtensionPackRefs`. That is a lower-level API than an application should need. A BM25 index in a Prisma schema is not something the package offers yet, so applications use a TypeScript contract for it.
+
+### Declaration emit of an exported contract fails when pnpm installed the ORM packages
+
+An application that exports a contract written with `defineContract` and builds with `declaration: true` gets `TS2742` ("cannot be named without a reference to `.pnpm/...`") when pnpm installed the packages from npm, even for a contract that uses no extension. The inferred type names modules such as `@prisma/orm-framework/contract/types`, `@prisma/orm-target-postgres/target/codec-types` and `temporal-spec`, which TypeScript reaches only through pnpm's `.pnpm` folder. The ORM repository's own declaration-emit test does not see this, because there the packages are workspace links.
+
+Workaround: none needed here, since this package exports no contract. `test/declaration-emit.test.ts` compares each contract that uses this package with the same contract without it, so it checks that this package adds no type that cannot be named.
 
 ### The ORM packages are pinned to a development build
 

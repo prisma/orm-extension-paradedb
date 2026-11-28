@@ -35,9 +35,20 @@ pnpm build
 | What | Command |
 | --- | --- |
 | Build the package | `pnpm build` |
-| Type errors | `pnpm typecheck` |
-| Lint and formatting | `pnpm lint` (`pnpm lint:fix` fixes what it can) |
+| Type errors, including every emitted `contract.d.ts` without `skipLibCheck` | `pnpm typecheck` |
+| Lint and formatting, including imports of the ORM repository's private packages | `pnpm lint` (`pnpm lint:fix` fixes what it can) |
 | Unit tests | `pnpm test` |
+| Unit tests with coverage and its threshold | `pnpm coverage` |
+| Tests against a ParadeDB server | `pnpm test:database` (see below) |
+| Committed contracts and migrations match their sources | `pnpm fixtures:check` |
+| The packed tarball installs for an application | `pnpm check:publish-deps` |
+| Package manifests and the `prisma` CLI overrides | `pnpm lint:manifests` |
+| `DEVELOPING.md` lists every ORM entrypoint imported | `pnpm lint:entrypoints` |
+| Markdown links | `pnpm lint:doc-links` |
+| Workflow triggers | `pnpm lint:workflows` |
+| The tests of `scripts/` | `pnpm test:scripts` |
+
+The unit tests, the contract check and the packed-tarball check load the built package, so run `pnpm build` first. CI runs every check on each pull request.
 
 Before opening a pull request:
 
@@ -45,9 +56,21 @@ Before opening a pull request:
 pnpm build && pnpm typecheck && pnpm lint && pnpm test
 ```
 
+### Tests against a ParadeDB server
+
+The package's journey through the `prisma` CLI (`packages/orm-extension-paradedb/test/database/`) and the demo's BM25 searches (`examples/paradedb-demo/test/database/`) run against a ParadeDB server. `examples/paradedb-demo/docker-compose.yaml` pins the image by digest, and CI starts the same one. Each test creates a database of its own on the server and drops it afterwards.
+
+```bash
+docker compose --project-directory examples/paradedb-demo up --detach --wait
+PARADEDB_URL=postgres://postgres:postgres@localhost:5434/postgres pnpm test:database
+docker compose --project-directory examples/paradedb-demo down --volumes
+```
+
+Without `PARADEDB_URL`, or without a server, these tests fail with a message that says how to start one. They never skip.
+
 ### The demo against a real database
 
-The demo in [`examples/paradedb-demo`](./examples/paradedb-demo) runs against a ParadeDB server in Docker:
+To run the demo yourself:
 
 ```bash
 cd examples/paradedb-demo
@@ -55,15 +78,13 @@ cp .env.example .env
 pnpm docker:up
 pnpm db:init
 pnpm seed
-DATABASE_URL=postgres://postgres:postgres@localhost:5434/demo pnpm test
+pnpm start -- match 'headphones'
 pnpm docker:down
 ```
 
-Without `DATABASE_URL`, the demo's database test is skipped today. It will fail instead, with a message on how to start the database, once the tests that run against ParadeDB are set up in CI.
-
 ### The extension's contract and migrations
 
-The extension ships a contract and migrations of its own, which install `pg_search` in the application's database. After you change `packages/orm-extension-paradedb/src/contract.prisma`, run `pnpm build:contract-space` in that package and commit the files it writes. [`DEVELOPING.md`](./DEVELOPING.md#the-contract-space) says more.
+The extension ships a contract and migrations of its own, which install `pg_search` in the application's database. After you change `packages/orm-extension-paradedb/src/contract.prisma`, run `pnpm build:contract-space` in that package and commit the files it writes. [`DEVELOPING.md`](./DEVELOPING.md#the-contract-space) says more. `pnpm fixtures:emit` re-emits the package's contract, its head migrations and the demo's contract; `pnpm fixtures:check` does the same and fails when anything changed.
 
 ## Developer Certificate of Origin (DCO)
 

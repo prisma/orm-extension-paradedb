@@ -13,7 +13,7 @@
     "lint:entrypoints": "node scripts/check-entrypoint-list.mjs",
     "lint:workflows": "node scripts/lint-workflow-triggers.mjs",
     "test": "pnpm --recursive run test",
-    "test:database": "pnpm --recursive run test:database",
+    "test:database": "pnpm --recursive --no-bail run test:database",
     "test:scripts": "node --test scripts/*.test.mjs",
     "coverage": "pnpm --recursive run coverage",
     "check:publish-deps": "node scripts/check-packed-package.mjs",

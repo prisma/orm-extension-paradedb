@@ -1,0 +1,22 @@
+---
+description: Test import patterns and conventions
+globs: ["**/*.test.ts", "**/*.test-d.ts", "test/**", "packages/**/test/**", "examples/**/test/**"]
+alwaysApply: false
+---
+
+# Test Import Patterns
+
+This rulecard is intentionally short. For more examples, see the ORM repository's [test import patterns](https://github.com/prisma/orm/blob/main/docs/reference/test-import-patterns.md).
+
+## Within-package tests
+
+- **Import from source** (`../src/...`), not from package exports.
+
+## The demo app and integration tests
+
+- **Import from package exports** (`@prisma/orm-extension-paradedb/...`) to verify the public API.
+- **Import Prisma ORM only through published `@prisma/orm-*` entrypoints**, never `@internal/*` or `@repo/*`.
+
+## Related rules
+
+- `test-file-organization.mdc`

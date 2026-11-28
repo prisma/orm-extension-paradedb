@@ -1,0 +1,44 @@
+packages:
+  - packages/*
+  - examples/*
+
+allowBuilds:
+  esbuild@0.28.2: true
+
+blockExoticSubdeps: true
+
+fetchRetries: 5
+
+catalog:
+  '@biomejs/biome': 2.6.6
+  '@prisma/cli-engine': 0.10.4
+  '@types/node': 26.1.2
+  '@types/pg': 8.20.4
+  arktype: ^2.2.9
+  dotenv: ^17.4.2
+  pg: 8.22.0
+  prisma: 8.0.0-rc.36
+  temporal-polyfill: ^1.0.8
+  tsdown: 0.22.14
+  tsx: ^4.23.15
+  typescript: 5.9.3
+  vitest: 5.0.0-rc.2
+
+cleanupUnusedCatalogs: true
+
+minimumReleaseAge: 1440
+
+minimumReleaseAgeExclude:
+  - '@prisma/cli-engine'
+  - '@prisma/orm-family-sql'
+  - '@prisma/orm-framework'
+  - '@prisma/orm-postgres'
+  - '@prisma/orm-target-postgres'
+  - '@prisma/orm-toolchain'
+  - prisma
+
+trustPolicy: no-downgrade
+
+overrides:
+  prisma>@prisma/orm-framework: 8.0.0-rc.25-dev.25
+  prisma>@prisma/orm-toolchain: 8.0.0-rc.25-dev.25

@@ -1,0 +1,17 @@
+node_modules
+dist
+dist-*
+coverage
+.prisma
+*.log
+.DS_Store
+.env
+.env.local
+.env.*.local
+.vitest
+*.tsbuildinfo
+.pnpm-store
+/wip/*
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees

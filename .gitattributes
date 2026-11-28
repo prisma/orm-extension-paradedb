@@ -1,0 +1,10 @@
+# The whole tree is stored with LF and Biome formats to LF (`lineEnding: "lf"`),
+# so a checkout has to produce LF whatever a contributor's `core.autocrlf` says.
+# Without this, Windows checkouts land CRLF on disk and `pnpm lint` fails on
+# files nobody edited. Content detection still leaves binaries alone.
+* text=auto eol=lf
+
+**/contract.d.ts linguist-generated
+**/contract.json linguist-generated
+**/ops.json linguist-generated
+**/migration.json linguist-generated

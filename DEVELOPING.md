@@ -18,6 +18,7 @@ packages/orm-extension-paradedb/   the published package
   test/database/                   tests against a ParadeDB server, through the prisma CLI
 examples/paradedb-demo/            an application that uses the package from the workspace
   test/database/                   BM25 searches against a ParadeDB server
+docker-compose.yaml                the ParadeDB server the database tests and the demo use, pinned by digest
 scripts/                           the repository's checks, run by CI and by hand
 ```
 
@@ -35,7 +36,7 @@ When the published packages lack something you need, do not reach into a package
 
 These are every `@prisma/orm-*` subpath imported here. The Prisma ORM repository may rename or remove published paths before release 8.0, so this list shows its maintainers what an outside extension relies on. `pnpm lint:entrypoints` fails when the list and the imports differ.
 
-The package's `src/` folder:
+The package's `src/` folder, without the generated `contract.d.ts`, which is not published:
 
 <!-- entrypoints:shipped -->
 - `@prisma/orm-family-sql/contract/index-types`
@@ -47,7 +48,6 @@ The package's `src/` folder:
 - `@prisma/orm-framework/contract/types`
 - `@prisma/orm-framework/utils/internal-error`
 - `@prisma/orm-framework/utils/structured-error`
-- `@prisma/orm-postgres/contract-types`
 - `@prisma/orm-toolchain/migration-tools/spaces`
 <!-- /entrypoints:shipped -->
 
@@ -62,6 +62,7 @@ The contract build, the migrations, the tests and the demo also import:
 - `@prisma/orm-postgres/adapter/column-types`
 - `@prisma/orm-postgres/config`
 - `@prisma/orm-postgres/contract-builder`
+- `@prisma/orm-postgres/contract-types`
 - `@prisma/orm-postgres/orm-client`
 - `@prisma/orm-postgres/runtime`
 - `@prisma/orm-postgres/static`
@@ -108,19 +109,27 @@ The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/o
 
 What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
 
-Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the peer version, so there is one copy. They must equal the peer version exactly. They exist only while no `prisma` release depends on the same toolchain as the peers: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets.
+Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish` refuses to publish while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
 
 ### A Prisma schema contract cannot use the `bm25` index type through the config
 
-An application whose contract is a `.prisma` file, configured with `defineConfig` from `@prisma/orm-postgres/config`, gets `CONTRACT.VALIDATION_FAILED` for `@@index(..., type: "bm25", ...)`: "uses unregistered index type". The config's `extensions` carry the control descriptor, which has no index types, and `defineConfig` gives the Prisma schema source no extension packs. `prisma contract print` writes exactly that PSL for the demo's TypeScript contract, so print's promise that emitting its output gives the same contract does not hold for a contract with a `bm25` index.
+An application whose contract is a `.prisma` file, configured with `defineConfig` from `@prisma/orm-postgres/config`, gets `CONTRACT.VALIDATION_FAILED` for `@@index(..., type: "bm25", ...)`: "uses unregistered index type". ADR 210 shows that form of the index as supported, and `prisma contract print` writes it for the demo's TypeScript contract, so print's promise that emitting its output gives the same contract does not hold either.
 
-Workaround: the demo's round-trip test builds the contract entry with `prismaContract` from `@prisma/orm-family-sql/contract-psl/provider`, which takes `composedExtensionPackRefs`. That is a lower-level API than an application should need. A BM25 index in a Prisma schema is not something the package offers yet, so applications use a TypeScript contract for it.
+The control descriptor does carry the index type (`src/exports/control.ts` spreads the pack's metadata, which holds `indexTypes`). It is lost on the way: the CLI gives a Prisma schema source only the configured extensions' ids, the PSL interpreter turns an id into a pack reference with no index types unless it is handed the real pack, and the facade's `defineConfig` calls the PSL provider without passing its `extensions` as `composedExtensionPackRefs`. The MySQL and SQLite facades do the same. The fix belongs in each SQL facade's `defineConfig`, in the ORM repository.
+
+Workaround: the demo's round-trip test builds the contract entry with `prismaContract` from `@prisma/orm-family-sql/contract-psl/provider`, which takes `composedExtensionPackRefs`; that pulls in three entrypoints an application should not need. `examples/paradedb-demo/test/psl-round-trip.test.ts` also asserts the facade still refuses the index; when it stops refusing, switch the round trip to the facade and remove this entry.
 
 ### Declaration emit of an exported contract fails when pnpm installed the ORM packages
 
-An application that exports a contract written with `defineContract` and builds with `declaration: true` gets `TS2742` ("cannot be named without a reference to `.pnpm/...`") when pnpm installed the packages from npm, even for a contract that uses no extension. The inferred type names modules such as `@prisma/orm-framework/contract/types`, `@prisma/orm-target-postgres/target/codec-types` and `temporal-spec`, which TypeScript reaches only through pnpm's `.pnpm` folder. The ORM repository's own declaration-emit test does not see this, because there the packages are workspace links.
+An application that exports a contract written with `defineContract` and builds with `declaration: true` gets `TS2742` ("cannot be named without a reference to `.pnpm/...`") under pnpm's default layout, even for a contract that uses no extension. The inferred type names modules such as `@prisma/orm-framework/contract/types`, `@prisma/orm-target-postgres/target/codec-types` and `temporal-spec`. TypeScript writes a reference only through a `node_modules` path the program resolved through, and an application, shaped as ADR 329 describes, lists the platform packages but imports only its facade, so TypeScript reaches them only through `.pnpm`. Importing those modules directly in the application's file removes their errors, which confirms the mechanism. `temporal-spec` is not one of the application's dependencies at all. The ORM repository's own declaration-emit test does not see this, because there the packages are workspace links. It affects every library, shared database package of a monorepo and project-references build that exports an inferred contract.
 
-Workaround: none needed here, since this package exports no contract. `test/declaration-emit.test.ts` compares each contract that uses this package with the same contract without it, so it checks that this package adds no type that cannot be named.
+The fix belongs in the ORM: run its declaration-emit test against packed tarballs installed with pnpm into an application shaped as ADR 329 describes, and make the types an inferred contract names reachable through the facade's entrypoints.
+
+Here: `scripts/check-application.mjs` (CI job `Application`) installs this package into such an application and asserts declaration emit still fails only with `TS2742`, for a contract with this package and one without. When it fails because the gap is closed, require that declaration emit passes there, and remove this entry. `test/declaration-emit.test.ts` resolves the ORM packages through this package's links (`preserveSymlinks`), where declaration emit passes, and requires no error for each contract that uses this package.
+
+### The ORM's checks of an extension's data types and codecs are not published
+
+The ORM repository checks every extension it ships against rules a pack author does not see: a codec says how its output type is given, a data type casts from an SQL expression, a data type survives the alter-type check (`sql-expression-registration.test.ts`, `rendered-output-types.test.ts` and `postgres-alter-type-check.test.ts` under `test/integration/`). They are internal tests, so an outside extension cannot run them on its own descriptors. ParadeDB contributes no data type and no codec today (`runtime.ts` has `codecs: () => []`), so nothing is lost yet. When it adds one, nothing checks it against those rules until the ORM publishes them in a form an extension can run.
 
 ### The ORM packages are pinned to a development build
 
@@ -131,3 +140,28 @@ The way off it:
 - When a release candidate contains what the source needs, move to it with the upgrade flow ([`CONTRIBUTING.md`](./CONTRIBUTING.md#upgrading-to-a-new-prisma-orm-release)), and follow each later release candidate the same way. The run against the ORM's `dev` packages stays, as an early warning that the ORM's `main` breaks this package.
 - Nothing is published from here before release 8.0. A version published on a release candidate would name that exact `8.0.0-rc.N` and could not accept `8.0.1`. The first publish is `0.18.0`, accepting `^8.0.1`, right after release 8.0 is published. Remove this entry, and the CLI overrides, in that change.
 - A version that names a development build is never published.
+
+## Known problems in this package
+
+Each is checked by a test in `packages/orm-extension-paradedb/test/database/journey.test.ts` that asserts the problem, so the test fails once it is fixed: then remove the entry and make the test assert success.
+
+- **`pg_search` requires `vector`, and the migrations do not create it.** `pg_search.control` names `requires = 'vector'`, and the migrations run `CREATE EXTENSION IF NOT EXISTS "pg_search"` without `CASCADE`. On the ParadeDB image every new database already has both, from `template1`, so applications there do not meet this; a database without `vector` does.
+- **The published upgrade migration from the first head creates `pg_search` in schema `public`.** `20261029T1342_declare_pg_search_extension` runs `CREATE EXTENSION IF NOT EXISTS "pg_search" WITH SCHEMA "public"`, and `pg_search` can only be installed in schema `paradedb`, which its control file names. A database on the first head that still has `pg_search`, as every such database does, skips the step and is fine. One that dropped `pg_search` cannot move with `db migrate`. A published migration never changes, so a fix would add a new path to the migration graph.
+
+## Copying this repository
+
+This repository is the reference for a Prisma ORM extension built outside the ORM repository, and the next one is expected to copy it. Most of it is general.
+
+General, copy as it is:
+
+- the root tooling: `biome.jsonc` with `biome-plugins/` (no bare casts, no bare throws, the restricted imports), `tsconfig.base.json`, `.husky/` and `lint-staged.config.mjs`, `scripts/check-commit-signoff.mjs`, `.tool-versions`, `.gitattributes`, `.gitignore`;
+- `scripts/`, apart from `regen-head-migrations.mjs`, which only an extension with a contract space needs. The scripts read the package's name, folder and repository from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository is the root `package.json`'s `repository.url`;
+- `.github/`: the CI jobs other than `test-database`, the setup action, Dependabot, the security workflows, the templates and `CODEOWNERS`;
+- `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;
+- the CLI-driven test helpers: `test/support/prisma-cli.ts`, the declaration-emit test, the space-id test and the PSL round trip.
+
+ParadeDB's own, replace: the package's source, contract and migrations; `docker-compose.yaml`, the database tests and `test/support/paradedb-server.ts`; the demo.
+
+What to change in a copy: the root `package.json`'s `name` and `repository`; the package's `name`, `repository` and `keywords`; `CODEOWNERS`; the `CI` job's list of jobs, if the jobs change; and `DEVELOPING.md`'s entrypoint lists, which `pnpm lint:entrypoints` then keeps true.
+
+Biome refuses `@internal/*` and `@repo/*` imports because those are the ORM repository's private packages, and outside it the package manager would look them up on the public registry. A copy that wants a private workspace package of its own, such as shared test helpers, gives it another name. This repository copies its server helper into the package and the demo instead, so that the published package's tarball names no private package.

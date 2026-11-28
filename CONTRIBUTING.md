@@ -42,7 +42,9 @@ pnpm build
 | Tests against a ParadeDB server | `pnpm test:database` (see below) |
 | Committed contracts and migrations match their sources | `pnpm fixtures:check` |
 | The packed tarball installs for an application | `pnpm check:publish-deps` |
-| Package manifests and the `prisma` CLI overrides | `pnpm lint:manifests` |
+| A new application installs the tarball, emits a contract with a BM25 index and typechecks | `pnpm check:application <empty folder>` |
+| Package manifests, the lockfile and the `prisma` CLI overrides | `pnpm lint:manifests` |
+| The `prisma-8` skill's own pin check, as an outside author runs it | `pnpm lint:upgrade-flow` |
 | `DEVELOPING.md` lists every ORM entrypoint imported | `pnpm lint:entrypoints` |
 | Markdown links | `pnpm lint:doc-links` |
 | Workflow triggers | `pnpm lint:workflows` |
@@ -58,12 +60,12 @@ pnpm build && pnpm typecheck && pnpm lint && pnpm test
 
 ### Tests against a ParadeDB server
 
-The package's journey through the `prisma` CLI (`packages/orm-extension-paradedb/test/database/`) and the demo's BM25 searches (`examples/paradedb-demo/test/database/`) run against a ParadeDB server. `examples/paradedb-demo/docker-compose.yaml` pins the image by digest, and CI starts the same one. Each test creates a database of its own on the server and drops it afterwards.
+The package's journey through the `prisma` CLI (`packages/orm-extension-paradedb/test/database/`) and the demo's BM25 searches (`examples/paradedb-demo/test/database/`) run against a ParadeDB server. `docker-compose.yaml` at the repository root pins the image by digest, and CI starts the same one. Each journey test creates a database of its own and drops it afterwards; the demo creates one database for its run, initialises and seeds it, and drops it at the end.
 
 ```bash
-docker compose --project-directory examples/paradedb-demo up --detach --wait
+docker compose up --detach --wait
 PARADEDB_URL=postgres://postgres:postgres@localhost:5434/postgres pnpm test:database
-docker compose --project-directory examples/paradedb-demo down --volumes
+docker compose down --volumes
 ```
 
 Without `PARADEDB_URL`, or without a server, these tests fail with a message that says how to start one. They never skip.
@@ -116,6 +118,8 @@ The `commit-msg` hook refuses a commit without a matching sign-off.
 2. **Say why**, in one or two sentences, not file by file what.
 3. **List the checks you ran.**
 4. **Sign off every commit.**
+
+A maintainer in `@prisma/ORM-TS-Maintain`, whom `CODEOWNERS` asks for review, approves each pull request. The check named `CI` must pass: it passes only when every job in `.github/workflows/ci.yml` does.
 
 Some conventions that save review rounds:
 

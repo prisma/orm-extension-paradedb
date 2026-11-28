@@ -64,6 +64,12 @@ What we found here is a case that check would not catch. When the workspace's OR
 
 Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the peer version, so there is one copy. They must equal the peer version exactly. They exist only while no `prisma` release depends on the same toolchain as the peers: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets.
 
-### The ORM packages are pinned to a build of the ORM's `main`, not to a release candidate
+### The ORM packages are pinned to a development build
 
-The source moved here from the ORM repository's `main` branch, which was ahead of the newest release candidate, `8.0.0-rc.25`: it uses functions that release does not have, such as `postgresContractCapabilities` in `@prisma/orm-postgres/config`, and it reads and writes the newer file format. So the packages are pinned to `8.0.0-rc.25-dev.25`, the build of `main` published under the `dev` tag. Before this package is published, move to the next release candidate with the upgrade flow and remove this entry.
+The source moved here from the ORM repository's `main` branch, which is ahead of the newest release candidate, `8.0.0-rc.25`. It imports `postgres15` and `postgresDriver` from `@prisma/orm-postgres/config`, which that release does not export, and its contract and migration files are in the newer file format, which that release's toolchain does not write. So the packages are pinned to `8.0.0-rc.25-dev.25`, the build of `main` published under the `dev` tag.
+
+The way off it:
+
+- When a release candidate contains what the source needs, move to it with the upgrade flow ([`CONTRIBUTING.md`](./CONTRIBUTING.md#upgrading-to-a-new-prisma-orm-release)), and follow each later release candidate the same way. The run against the ORM's `dev` packages stays, as an early warning that the ORM's `main` breaks this package.
+- Nothing is published from here before release 8.0. A version published on a release candidate would name that exact `8.0.0-rc.N` and could not accept `8.0.1`. The first publish is `0.18.0`, accepting `^8.0.1`, right after release 8.0 is published. Remove this entry, and the CLI overrides, in that change.
+- A version that names a development build is never published.

@@ -110,7 +110,7 @@ This repository is an outside extension of Prisma ORM: it gets the `@prisma/orm-
 
 In short, for each step from the installed release to the new one:
 
-1. Set every `@prisma/orm-*` entry under `peerDependencies` and `devDependencies` in `packages/orm-extension-paradedb/package.json`, and every one in `examples/paradedb-demo/package.json`, to the new version. Until release 8.0 that is one exact `8.0.0-rc.N`.
+1. Set every `@prisma/orm-*` entry under `peerDependencies` and `devDependencies` in `packages/orm-extension-paradedb/package.json`, and every one in `examples/paradedb-demo/package.json`, to the new version. Until release 8.0 that is one exact version: today the ORM's development build (`8.0.0-rc.25-dev.25`, see [`DEVELOPING.md`](./DEVELOPING.md#the-orm-packages-are-pinned-to-a-development-build)), and each release candidate (`8.0.0-rc.N`) from the first one that contains what the source needs. From release 8.0, the ranges the flow gives. The first publish waits for release 8.0.
 2. Move the `prisma` CLI in `pnpm-workspace.yaml` to the version that depends on the same `@prisma/orm-toolchain`. If such a version exists, delete the `overrides` there. If none does yet, set each override to exactly the new version ([`DEVELOPING.md`](./DEVELOPING.md#the-prisma-cli-brings-its-own-copy-of-the-toolchain) says why).
 3. Run `pnpm install`.
 4. The demo is an application, so apply the skill's application flow (`references/upgrade-app.md`) to it first. Then, in `packages/orm-extension-paradedb`, run the pin check in step 3 of the extension flow and apply the step's extension upgrade instructions. The pin check is for the extension only; it fails on the demo by design. Then run the checks above.

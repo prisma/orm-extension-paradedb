@@ -1,0 +1,19 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/prisma/orm-extension-paradedb/security/advisories/new
+    about: |
+      Please report security issues privately via GitHub Private Vulnerability Reporting.
+      Do NOT file a public issue for security reports. See SECURITY.md for the policy.
+
+  - name: A bug in Prisma ORM itself
+    url: https://github.com/prisma/orm/issues
+    about: |
+      Bugs in the @prisma/orm-* packages or the prisma CLI belong in the Prisma ORM repository.
+      If you are not sure which side a bug is on, file it here and we will move it.
+
+  - name: Question or open-ended discussion
+    url: https://pris.ly/discord
+    about: |
+      For questions and design feedback, please use the Prisma Discord. The issue tracker is
+      reserved for concrete bug reports and feature requests.

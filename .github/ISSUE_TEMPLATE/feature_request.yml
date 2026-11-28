@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest a new search function, index option or other enhancement.
+labels: ["kind/feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to suggest a feature.
+
+        Before filing, please check that there isn't already an [open issue](https://github.com/prisma/orm-extension-paradedb/issues?q=is%3Aissue) covering the same idea. A feature of Prisma ORM itself belongs in [the ORM repository](https://github.com/prisma/orm/issues).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the use case. Concrete > abstract.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: |
+        What would the API look like? Name the ParadeDB function or operator it maps to, if there is one.
+      placeholder: |
+        ```ts
+        // Imagined usage
+        db.orm.public.Item.where((item) => item.description.paradeDbMatch('laptop'))
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Have you tried working around this with the current API? What didn't work?
+    validations:
+      required: false

@@ -1,0 +1,117 @@
+# Dependabot configuration.
+#
+# Three ecosystems are watched: npm (the pnpm workspace, from the root),
+# github-actions (every action is pinned to a commit SHA, and Dependabot moves
+# the pin and its version comment), and docker-compose (the demo's ParadeDB
+# image, pinned by digest, which CI's database tests also start).
+#
+# Cooldown ("soak time") delays each non-security update so the wider
+# ecosystem has a chance to surface bad releases before we take them: a
+# compromised maintainer's release, a broken patch, a flood of churny versions.
+# Security updates bypass the cooldown. Majors get the longest soak.
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    target-branch: main
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 10
+      semver-major-days: 28
+      semver-minor-days: 10
+      semver-patch-days: 6
+      include: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+      include: scope
+    labels:
+      - dependencies
+    groups:
+      runtime-deps:
+        dependency-type: production
+        update-types:
+          - patch
+          - minor
+      dev-deps:
+        dependency-type: development
+        update-types:
+          - patch
+          - minor
+    ignore:
+      # The Prisma ORM packages, the prisma CLI and its engine move together
+      # through the prisma-8 skill's extension-upgrade flow (CONTRIBUTING.md):
+      # the peers are exact, the demo pins the same version, and the CLI's
+      # overrides must equal it. A Dependabot bump of one would break all three.
+      - dependency-name: "@prisma/orm-*"
+      - dependency-name: "prisma"
+      - dependency-name: "@prisma/cli-engine"
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitest/*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    target-branch: main
+    open-pull-requests-limit: 3
+    # GitHub Actions tags are not SemVer-typed by Dependabot, so the
+    # semver-*-days fields are rejected for this ecosystem.
+    cooldown:
+      default-days: 10
+      include: ["*"]
+    commit-message:
+      prefix: "chore(actions)"
+      include: scope
+    labels:
+      - dependencies
+      - github-actions
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+          - minor
+          - major
+    ignore:
+      # In the Prisma ORM repository, mise-action 5.2.6 and pnpm/action-setup
+      # 6.1.1 made workflows fail before any job started. Upgrade these two by
+      # hand, together with .github/actions/setup.
+      - dependency-name: "jdx/mise-action"
+        versions: [">=5"]
+      - dependency-name: "pnpm/action-setup"
+        versions: [">=6.1"]
+
+  - package-ecosystem: docker-compose
+    directory: /examples/paradedb-demo
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    target-branch: main
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 10
+      include: ["*"]
+    commit-message:
+      prefix: "chore(docker)"
+      include: scope
+    labels:
+      - dependencies

@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Check working tree is clean
+        run: pnpm check:clean-tree
+
+  typecheck:
+    name: Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # The demo imports the package's built entrypoints.
+      - name: Build
+        run: pnpm build
+      - name: Type check, including every emitted contract.d.ts without skipLibCheck
+        run: pnpm typecheck
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint and formatting (including imports of private ORM packages)
+        run: pnpm lint
+      - name: Validate package manifests and the prisma CLI overrides
+        run: pnpm lint:manifests
+      - name: Check Markdown links
+        run: pnpm lint:doc-links
+      - name: Check DEVELOPING.md lists every ORM entrypoint imported
+        run: pnpm lint:entrypoints
+      - name: Lint workflow triggers (forbid Pwn Request pattern)
+        run: pnpm lint:workflows
+      - name: Test scripts/
+        run: pnpm test:scripts
+
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # The declaration-emit test and the demo load the package by its published name.
+      - name: Build
+        run: pnpm build
+      - name: Unit tests with coverage and its threshold
+        run: pnpm coverage
+      - name: The demo's unit tests
+        run: pnpm --filter paradedb-demo test
+      - name: Check working tree is clean
+        run: pnpm check:clean-tree
+
+  test-database:
+    name: Database Tests
+    runs-on: ubuntu-latest
+    env:
+      PARADEDB_URL: postgres://postgres:postgres@localhost:5434/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The same image, pinned by digest, that contributors start locally.
+      - name: Start ParadeDB
+        run: docker compose --project-directory examples/paradedb-demo up --detach --wait
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Database tests
+        run: pnpm test:database
+      - name: Check working tree is clean
+        run: pnpm check:clean-tree
+
+  fixtures:
+    name: Contracts and Migrations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # The demo's config loads the package's built control entrypoint.
+      - name: Build
+        run: pnpm build
+      - name: Re-emit the contracts and head migrations, and fail on any difference
+        run: pnpm fixtures:check
+
+  package:
+    name: Packed Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Check the tarball an application installs
+        run: pnpm check:publish-deps

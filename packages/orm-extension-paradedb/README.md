@@ -1,25 +1,161 @@
 # @prisma/orm-extension-paradedb
 
-BM25 full-text search indexes for Prisma 8 on PostgreSQL, powered by [ParadeDB](https://paradedb.com).
+BM25 full-text search for Prisma ORM 8 on PostgreSQL, powered by [ParadeDB](https://paradedb.com)'s `pg_search`.
 
-> **Maturity level: none; this package has its own version.** Another team maintains it, so it does not share Prisma's release number. From Prisma release 8.0 its versions start at `0.18.0`, and any new version may change it. Until then it is published as `8.0.0-rc.N`, like every Prisma 8 package. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
+The extension adds a `bm25` index type to your contract and ParadeDB's search operators and functions to your queries. Its own migrations install `pg_search` in your database.
+
+> **Maturity level: none; this package has its own version.** It does not share Prisma ORM's release number. From Prisma release 8.0 its versions start at `0.18.0`, and any new version may change it. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
+
+## Install
+
+Install it beside your database package, `@prisma/orm-postgres`:
 
 ```bash
 pnpm add @prisma/orm-extension-paradedb
 ```
 
+The package names `@prisma/orm-framework`, `@prisma/orm-family-sql` and `@prisma/orm-toolchain` as peer dependencies. Your application already lists them beside `@prisma/orm-postgres`, and they must be the versions this package accepts. pnpm, Yarn and Bun print a peer dependency warning when they are not, so read the warnings after installing.
+
+Your database server must have ParadeDB's `pg_search` available to install. The [`paradedb/paradedb`](https://hub.docker.com/r/paradedb/paradedb) Docker image has it.
+
+## Set it up
+
+Add the extension to `prisma.config.ts`:
+
+```ts
+import { definePrismaConfig } from '@prisma/cli-engine';
+import paradedb from '@prisma/orm-extension-paradedb/control';
+import { defineConfig as ormConfig } from '@prisma/orm-postgres/config';
+
+export default definePrismaConfig({
+  orm: ormConfig({
+    contract: './prisma/contract.ts',
+    output: './src/prisma',
+    extensions: [paradedb],
+    db: { connection: process.env['DATABASE_URL'] ?? '' },
+  }),
+});
+```
+
+And to your client:
+
+```ts
+import paradedb from '@prisma/orm-extension-paradedb/runtime';
+import postgres from '@prisma/orm-postgres/runtime';
+import { contractFromJson } from '@prisma/orm-postgres/static';
+import type { Contract } from './contract.d';
+import contractJson from './contract.json' with { type: 'json' };
+
+export const db = postgres({
+  contract: contractFromJson<Contract>(contractJson),
+  extensions: [paradedb],
+});
+```
+
+## Declare a BM25 index
+
+In a contract written in TypeScript, list the pack under `extensions` and declare the index with `constraints.index(...)`, `type: 'bm25'`:
+
+```ts
+import paradedb from '@prisma/orm-extension-paradedb/pack';
+import { int4Column, textColumn } from '@prisma/orm-postgres/adapter/column-types';
+import { defineContract, postgres18, postgresDriver } from '@prisma/orm-postgres/contract-builder';
+
+export const contract = defineContract(
+  { requiredCapabilities: [...postgres18, ...postgresDriver], extensions: { paradedb } },
+  ({ field, model }) => {
+    const Item = model('Item', {
+      fields: {
+        id: field.column(int4Column).id(),
+        description: field.column(textColumn),
+      },
+    });
+
+    return {
+      models: {
+        Item: Item.sql(({ cols, constraints }) => ({
+          table: 'item',
+          indexes: [
+            constraints.index([cols.id, cols.description], {
+              type: 'bm25',
+              options: { key_field: 'id' },
+              name: 'item_bm25_idx',
+            }),
+          ],
+        })),
+      },
+    };
+  },
+);
+```
+
+Prisma creates it with `CREATE INDEX … USING bm25 (…) WITH (key_field='id')`.
+
+`key_field` is required. It names a unique column that identifies each row, usually the primary key. Per-column tokenizer settings are not supported yet.
+
+## Search
+
+The extension adds these functions to the query builder and to the ORM client:
+
+| Function | SQL | What it does |
+| --- | --- | --- |
+| `paradeDbMatch(column, query)` | `@@@` | Matches the query against the column. The query can be text or a structured query below. |
+| `paradeDbMatchAny(column, query)` | `\|\|\|` | Matches rows that contain any of the query's terms. |
+| `paradeDbMatchAll(column, query)` | `&&&` | Matches rows that contain all of the query's terms. |
+| `paradeDbTerm(column, query)` | `===` | Matches an exact term. |
+| `paradeDbPhrase(column, query)` | `###` | Matches the query as a phrase. |
+| `paradeDbScore(keyColumn)` | `pdb.score` | The BM25 relevance score of the row. |
+| `paradeDbFuzzy(query, distance)` | `::pdb.fuzzy(n)` | Matches terms within an edit distance. |
+| `paradeDbBoost(query, weight)` | `::pdb.boost(n)` | Weights a query's score. |
+| `paradeDbConst(query, value)` | `::pdb.const(n)` | Gives every match a constant score. |
+| `paradeDbSlop(query, slop)` | `::pdb.slop(n)` | Allows that many words between a phrase's terms. |
+| `paradeDbProximity(term).within(distance, term, { ordered })` | `##`, `##>` | Matches terms within a distance of each other, in order when `ordered` is true. Chain `within` for more terms, and pass the chain to `paradeDbMatch`. |
+
+With the query builder:
+
+```ts
+const plan = db.sql.public.item
+  .select('id', 'description')
+  .select('score', (f, fns) => fns.paradeDbScore(f.id))
+  .where((f, fns) => fns.paradeDbMatch(f.description, 'wireless headphones'))
+  .orderBy((f, fns) => fns.paradeDbScore(f.id), { direction: 'desc' })
+  .limit(10)
+  .build();
+const rows = await db.query(plan);
+```
+
+With the ORM client:
+
+```ts
+const rows = await db.orm.public.Item.where((item) => item.description.paradeDbMatch('laptop'))
+  .orderBy((item) => item.id.paradeDbScore().desc())
+  .limit(10)
+  .all();
+```
+
+## Installing `pg_search`
+
+The extension's own contract declares the `pg_search` PostgreSQL extension. When you run `prisma contract emit`, the extension's migrations are written under `migrations/paradedb/`, and `prisma db init`, `prisma db update` and `prisma db migrate` create `pg_search` if it is missing.
+
+The extension is declared without a schema, so it is found through the connection's search path. `prisma db sign` and `prisma db verify` accept `pg_search` in any schema on that path, such as the `extensions` schema of a Supabase project, and fail, naming the schema and the search path, when it is elsewhere. A database that already has `pg_search` needs no migration: `prisma db sign` checks that it is installed and records the extension's marker.
+
 ## Entrypoints
 
-| Namespace | Surface |
+| Entrypoint | What it is |
 | --- | --- |
-| `/pack` | the extension pack an application composes into `extensions: [...]` — pure, no runtime imports |
-| `/index-types` | the `bm25` index type and its option shape |
-| `/operation-types` | types emitted contracts reference |
-| `/runtime` | the runtime extension |
-| `/control` | the control descriptor |
+| `/control` | The extension for `prisma.config.ts`: its contract, its migrations and its query operations. |
+| `/runtime` | The extension for the client. |
+| `/pack` | The pack a TypeScript contract lists under `extensions`. It has no runtime imports. |
+| `/index-types` | The `bm25` index type and the shape of its options. |
+| `/operation-types` | The types an emitted contract refers to. |
 
-## Responsibilities
+## Not supported yet
 
-Registers a `bm25` entry with the SQL family's index-type registry, so contracts author full-text indexes through the ordinary `constraints.index(...)` surface and the Postgres adapter emits `CREATE INDEX ... USING bm25 WITH (...)`. It also declares the `paradedb/bm25` capability for contract-level feature detection.
+- Per-column and per-expression tokenizer settings.
+- Highlighting, snippets and aggregation functions.
 
-The current surface covers the `key_field` storage parameter. Per-field tokenizer configuration waits on expression-index support.
+## Links
+
+- [ParadeDB documentation](https://docs.paradedb.com/)
+- [Source and issues](https://github.com/prisma/orm-extension-paradedb)
+- [Changelog](https://github.com/prisma/orm-extension-paradedb/blob/main/CHANGELOG.md)

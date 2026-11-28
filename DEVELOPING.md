@@ -11,9 +11,9 @@ packages/orm-extension-paradedb/   the published package
   src/types/                       the bm25 index type and the operation types
   src/contract.prisma              the extension's own contract: it declares pg_search
   src/contract.json, contract.d.ts emitted from contract.prisma by `pnpm build:contract-space`
-  src/contract-types.ts            the types the emitted contract.d.ts imports, through `#contract-types`
   migrations/                      the extension's migrations, which install pg_search
-  prisma.config.ts                 the config `prisma contract emit` reads for the extension's contract
+  prisma.config.ts                 the config `prisma contract emit` reads, written with @prisma/orm-postgres/config
+  tsconfig.contract.json           typechecks the emitted contract.d.ts files without skipLibCheck
   test/                            unit tests
 examples/paradedb-demo/            an application that uses the package from the workspace
 ```
@@ -38,7 +38,8 @@ The `@prisma/orm-*` packages that the shipped code imports are peer dependencies
 
 The extension owns a small contract and migrations of its own, which the ORM applies beside an application's: they install the `pg_search` extension. The descriptor in `src/exports/control.ts` imports the emitted `contract.json`, each migration's `migration.json` and `ops.json`, and `migrations/refs/head.json`, so they are bundled into `dist/control.mjs`.
 
-- After changing `src/contract.prisma`, run `pnpm build:contract-space` in the package. It runs `prisma contract emit` with `prisma.config.ts`.
+- After changing `src/contract.prisma`, run `pnpm build:contract-space` in the package. It runs `prisma contract emit` with `prisma.config.ts`, which uses the database package's `defineConfig`, as an application does. The emitted `contract.d.ts` imports its types from `@prisma/orm-postgres/contract-types`.
+- `pnpm typecheck` also checks the emitted `contract.d.ts` files, including the migration snapshots, without `skipLibCheck`, so a name the emitter imports that the published types module lacks fails the check.
 - Each `migrations/<name>/migration.ts` re-emits its `ops.json` and `migration.json` when run: `pnpm exec tsx migrations/<name>/migration.ts`. A published migration never changes, so re-run only the newest ones. The oldest, `20260601T0000_install_pg_search_extension`, was emitted by an earlier release and is kept as it was published.
 
 ## Code rules
@@ -57,9 +58,11 @@ Each entry is something an outside extension author hits too.
 
 ### The `prisma` CLI brings its own copy of the toolchain
 
-The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/orm-framework` as ordinary dependencies, and imports its ORM commands from that copy. When the workspace's ORM packages are any other version, the CLI runs the older toolchain against the newer config, without a warning. Here it wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"` where the current toolchain writes `"formatVersion": 1`).
+The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/orm-framework` as ordinary dependencies, and imports its ORM commands from that copy. That is the recorded design: [ADR 329](https://github.com/prisma/orm/blob/main/docs/architecture%20docs/adrs/ADR%20329%20-%20An%20application%20lists%20the%20platform%20packages%20and%20our%20packages%20name%20each%20other%20as%20peers.md) says the command-line tool carries a copy of its own, and the ORM's maturity project proposes the tool's version rules as a project of their own, in which the tool compares its toolchain with the project's ORM packages and stops when they are on different minors ([proposal](https://github.com/prisma/orm/blob/main/projects/maturity-versions-and-dependencies/plan.md#proposed-split-the-command-line-tools-rules-as-their-own-project)).
 
-Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the workspace's versions, so there is one copy. When you move to a release candidate, use the `prisma` version that depends on that release's toolchain, and keep the overrides at the same version.
+What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
+
+Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the peer version, so there is one copy. They must equal the peer version exactly. They exist only while no `prisma` release depends on the same toolchain as the peers: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets.
 
 ### The ORM packages are pinned to a build of the ORM's `main`, not to a release candidate
 

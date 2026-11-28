@@ -9,6 +9,7 @@
     "lint": "biome check . --error-on-warnings",
     "lint:fix": "biome check --write .",
     "lint:manifests": "node scripts/check-manifests.mjs",
+    "lint:upgrade-flow": "node scripts/check-upgrade-flow-pins.mjs",
     "lint:doc-links": "node scripts/check-doc-links.mjs",
     "lint:entrypoints": "node scripts/check-entrypoint-list.mjs",
     "lint:workflows": "node scripts/lint-workflow-triggers.mjs",
@@ -17,9 +18,10 @@
     "test:scripts": "node --test scripts/*.test.mjs",
     "coverage": "pnpm --recursive run coverage",
     "check:publish-deps": "node scripts/check-packed-package.mjs",
+    "check:application": "node scripts/check-application.mjs",
     "check:clean-tree": "node scripts/check-clean-tree.mjs",
-    "fixtures:emit": "pnpm --filter @prisma/orm-extension-paradedb build:contract-space && node scripts/regen-head-migrations.mjs && pnpm --filter paradedb-demo emit",
-    "fixtures:check": "pnpm fixtures:emit && node scripts/check-clean-tree.mjs",
+    "fixtures:emit": "pnpm --recursive --if-present run build:contract-space && node scripts/regen-head-migrations.mjs && pnpm --recursive --filter './examples/*' --if-present run emit",
+    "fixtures:check": "pnpm fixtures:emit && pnpm --recursive --if-present run migration:check && node scripts/check-clean-tree.mjs",
     "clean": "pnpm --recursive run clean",
     "prepare": "husky"
   },
@@ -27,9 +29,14 @@
     "@biomejs/biome": "catalog:",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "yaml": "catalog:"
   },
   "engines": {
     "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/prisma/orm-extension-paradedb.git"
   }
 }

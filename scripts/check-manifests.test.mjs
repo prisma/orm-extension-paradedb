@@ -2,28 +2,33 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   cliOverrideProblems,
+  installSettingProblems,
+  lockfileProblems,
   ormVersionProblems,
-  parseOverrides,
   privatePackageProblems,
   publishedPackageProblems,
+  rangeAccepts,
 } from './check-manifests.mjs';
 
 const VERSION = '8.0.0-rc.25-dev.25';
+const SELF = '@prisma/orm-extension-paradedb';
 const DIRECTORY = 'packages/orm-extension-paradedb';
+const URL = 'https://github.com/prisma/orm-extension-paradedb.git';
 
-const published = {
-  name: '@prisma/orm-extension-paradedb',
-  license: 'Apache-2.0',
-  keywords: ['prisma-orm-extension'],
-  repository: {
-    type: 'git',
-    url: 'https://github.com/prisma/orm-extension-paradedb.git',
-    directory: DIRECTORY,
-  },
-  devDependencies: { '@prisma/orm-framework': VERSION },
-  peerDependencies: { '@prisma/orm-framework': VERSION, typescript: '>=5.9' },
-  peerDependenciesMeta: { typescript: { optional: true } },
-};
+function manifest(peer, development, extra = {}) {
+  return {
+    name: SELF,
+    license: 'Apache-2.0',
+    keywords: ['prisma-orm-extension'],
+    repository: { type: 'git', url: URL, directory: DIRECTORY },
+    devDependencies: { '@prisma/orm-framework': development },
+    peerDependencies: { '@prisma/orm-framework': peer, typescript: '>=5.9' },
+    peerDependenciesMeta: { typescript: { optional: true } },
+    ...extra,
+  };
+}
+
+const problemsOf = (m) => publishedPackageProblems(m, DIRECTORY, URL);
 
 describe('privatePackageProblems', () => {
   it('refuses @internal and @repo packages in any dependency field', () => {
@@ -38,12 +43,11 @@ describe('privatePackageProblems', () => {
 });
 
 describe('ormVersionProblems', () => {
+  const versions = { '@prisma/orm-framework': VERSION };
+
   it('accepts the version the published package develops against', () => {
     deepStrictEqual(
-      ormVersionProblems(
-        { dependencies: { '@prisma/orm-framework': VERSION } },
-        { '@prisma/orm-framework': VERSION },
-      ),
+      ormVersionProblems({ dependencies: { '@prisma/orm-framework': VERSION } }, versions, SELF),
       [],
     );
   });
@@ -55,7 +59,8 @@ describe('ormVersionProblems', () => {
           dependencies: { '@prisma/orm-framework': '8.0.0-rc.24' },
           devDependencies: { '@prisma/orm-postgres': VERSION },
         },
-        { '@prisma/orm-framework': VERSION },
+        versions,
+        SELF,
       ).length,
       2,
     );
@@ -63,129 +68,218 @@ describe('ormVersionProblems', () => {
 
   it("ignores this repository's own package", () => {
     deepStrictEqual(
-      ormVersionProblems(
-        { dependencies: { '@prisma/orm-extension-paradedb': 'workspace:*' } },
-        { '@prisma/orm-framework': VERSION },
-      ),
+      ormVersionProblems({ dependencies: { [SELF]: 'workspace:*' } }, versions, SELF),
       [],
     );
   });
 });
 
-describe('publishedPackageProblems', () => {
-  it('accepts a manifest that follows every rule', () => {
-    deepStrictEqual(publishedPackageProblems(published, DIRECTORY), []);
+describe('publishedPackageProblems on the 8.0 release candidates', () => {
+  it('accepts the exact version as peer and development dependency', () => {
+    deepStrictEqual(problemsOf(manifest(VERSION, VERSION)), []);
   });
 
   it('refuses a missing license, repository, keyword and TypeScript peer', () => {
     deepStrictEqual(
-      publishedPackageProblems(
-        {
-          ...published,
-          license: undefined,
-          keywords: [],
-          repository: { ...published.repository, directory: 'elsewhere' },
-          peerDependencies: { '@prisma/orm-framework': VERSION },
-        },
-        DIRECTORY,
-      ).length,
+      problemsOf({
+        ...manifest(VERSION, VERSION),
+        license: undefined,
+        keywords: [],
+        repository: { type: 'git', url: URL, directory: 'elsewhere' },
+        peerDependencies: { '@prisma/orm-framework': VERSION },
+      }).length,
       4,
     );
   });
 
   it('refuses a peer that differs from its development dependency', () => {
-    deepStrictEqual(
-      publishedPackageProblems(
-        { ...published, devDependencies: { '@prisma/orm-framework': '8.0.0-rc.24' } },
-        DIRECTORY,
-      ).length,
-      1,
-    );
+    deepStrictEqual(problemsOf(manifest(VERSION, '8.0.0-rc.24')).length, 2);
   });
 
-  it('refuses a range of 8.0 prereleases', () => {
-    const range = `^${VERSION}`;
-    deepStrictEqual(
-      publishedPackageProblems(
-        {
-          ...published,
-          devDependencies: { '@prisma/orm-framework': range },
-          peerDependencies: { ...published.peerDependencies, '@prisma/orm-framework': range },
-        },
-        DIRECTORY,
-      ).length,
-      1,
-    );
+  it('refuses a range of release candidates', () => {
+    deepStrictEqual(problemsOf(manifest(`^${VERSION}`, `^${VERSION}`)).length, 2);
   });
 
-  it('accepts a range once release 8.0 is out', () => {
+  it('refuses a peer that is not a development dependency', () => {
+    deepStrictEqual(problemsOf({ ...manifest(VERSION, VERSION), devDependencies: {} }).length, 1);
+  });
+
+  it('refuses an ORM package under dependencies or optionalDependencies', () => {
     deepStrictEqual(
-      publishedPackageProblems(
-        {
-          ...published,
-          devDependencies: { '@prisma/orm-framework': '^8.0.1' },
-          peerDependencies: { ...published.peerDependencies, '@prisma/orm-framework': '^8.0.1' },
-        },
-        DIRECTORY,
-      ),
-      [],
+      problemsOf(
+        manifest(VERSION, VERSION, {
+          dependencies: { '@prisma/orm-toolchain': VERSION },
+          optionalDependencies: { '@prisma/orm-postgres': VERSION },
+        }),
+      ).length,
+      2,
     );
   });
 });
 
-describe('parseOverrides', () => {
-  it('reads the overrides block, quoted or not, and stops at the next key', () => {
-    deepStrictEqual(
-      parseOverrides(
-        `catalog:\n  a: 1\n\noverrides:\n  prisma>@prisma/orm-framework: ${VERSION}\n  'prisma>@prisma/orm-toolchain': '${VERSION}'\n\nother: true\n`,
-      ),
-      { 'prisma>@prisma/orm-framework': VERSION, 'prisma>@prisma/orm-toolchain': VERSION },
-    );
+describe('publishedPackageProblems from release 8.0', () => {
+  it('accepts the flow at release 8.0: a caret peer and a tilde development dependency', () => {
+    deepStrictEqual(problemsOf(manifest('^8.0.1', '~8.0.1')), []);
   });
 
-  it('is empty without an overrides block', () => {
-    deepStrictEqual(parseOverrides('packages:\n  - packages/*\n'), {});
+  it('accepts a tilde peer for a package below GA', () => {
+    deepStrictEqual(problemsOf(manifest('~8.0.1-ea.0', '~8.0.1-ea.0')), []);
+  });
+
+  it('accepts a later release under the same caret', () => {
+    deepStrictEqual(problemsOf(manifest('^8.0.1', '~8.2.0')), []);
+  });
+
+  it('refuses a development dependency without a tilde', () => {
+    deepStrictEqual(problemsOf(manifest('^8.0.1', '^8.0.1')).length, 1);
+  });
+
+  it('refuses a peer that does not accept the development dependency', () => {
+    deepStrictEqual(problemsOf(manifest('~8.1.0', '~8.2.0')).length, 1);
+  });
+});
+
+describe('rangeAccepts', () => {
+  it("follows npm's rules for carets, tildes and prereleases", () => {
+    deepStrictEqual(
+      [
+        rangeAccepts('^8.0.1', '8.4.2'),
+        rangeAccepts('^8.0.1', '9.0.0'),
+        rangeAccepts('~8.1.0', '8.1.5'),
+        rangeAccepts('~8.1.0', '8.2.0'),
+        rangeAccepts('~8.0.1-ea.0', '8.0.1-ea.3'),
+        rangeAccepts('^8.0.1', '8.0.2-ea.0'),
+        rangeAccepts('8.0.1', '8.0.1'),
+      ],
+      [true, false, true, false, true, false, false],
+    );
   });
 });
 
 describe('cliOverrideProblems', () => {
-  const peers = { '@prisma/orm-framework': VERSION };
+  const peers = { '@prisma/orm-framework': '^8.0.1' };
+  const installed = { '@prisma/orm-framework': '8.0.1' };
 
-  it('accepts an override equal to the peer that the CLI still needs', () => {
+  it('accepts an override equal to the installed version that the CLI still needs', () => {
     deepStrictEqual(
-      cliOverrideProblems({ 'prisma>@prisma/orm-framework': VERSION }, peers, {
-        '@prisma/orm-framework': '8.0.0-rc.25',
-      }),
+      cliOverrideProblems(
+        { 'prisma>@prisma/orm-framework': '8.0.1' },
+        peers,
+        { '@prisma/orm-framework': '8.0.0-rc.25' },
+        installed,
+      ),
       [],
     );
   });
 
-  it('refuses an override that differs from the peer', () => {
+  it('accepts no override once the CLI depends on the installed version', () => {
     deepStrictEqual(
-      cliOverrideProblems({ 'prisma>@prisma/orm-framework': '8.0.0-rc.25' }, peers, {
-        '@prisma/orm-framework': '8.0.0-rc.25',
-      }).length,
+      cliOverrideProblems({}, peers, { '@prisma/orm-framework': '8.0.1' }, installed),
+      [],
+    );
+  });
+
+  it('refuses an override that differs from the installed version', () => {
+    deepStrictEqual(
+      cliOverrideProblems(
+        { 'prisma>@prisma/orm-framework': '8.0.0-rc.25' },
+        peers,
+        { '@prisma/orm-framework': '8.0.0-rc.25' },
+        installed,
+      ).length,
       1,
     );
   });
 
-  it('refuses an override the CLI no longer needs', () => {
+  it('refuses a leftover override, with ranges as peers', () => {
     deepStrictEqual(
-      cliOverrideProblems({ 'prisma>@prisma/orm-framework': VERSION }, peers, {
-        '@prisma/orm-framework': VERSION,
-      }).length,
+      cliOverrideProblems(
+        { 'prisma>@prisma/orm-framework': '8.0.1' },
+        peers,
+        { '@prisma/orm-framework': '8.0.1' },
+        installed,
+      ).length,
+      1,
+    );
+  });
+
+  it('refuses a missing override the CLI needs', () => {
+    deepStrictEqual(
+      cliOverrideProblems({}, peers, { '@prisma/orm-framework': '8.0.0-rc.25' }, installed).length,
       1,
     );
   });
 
   it('refuses an override of a package that is not a peer', () => {
     deepStrictEqual(
-      cliOverrideProblems({ 'prisma>@prisma/orm-postgres': VERSION }, peers, {}).length,
+      cliOverrideProblems({ 'prisma>@prisma/orm-postgres': '8.0.1' }, peers, {}, installed).length,
       1,
     );
   });
 
-  it('ignores overrides that are not for the CLI', () => {
-    deepStrictEqual(cliOverrideProblems({ 'esbuild@<0.25': '0.25.0' }, peers, {}), []);
+  it('refuses any other override that changes an ORM package', () => {
+    deepStrictEqual(
+      cliOverrideProblems(
+        { '@prisma/orm-framework': '8.0.1', 'prisma@8.0.0>@prisma/orm-framework': '8.0.1' },
+        peers,
+        {},
+        installed,
+      ).length,
+      2,
+    );
+  });
+
+  it('ignores overrides of other packages', () => {
+    deepStrictEqual(cliOverrideProblems({ 'esbuild@<0.25': '0.25.0' }, peers, {}, installed), []);
+  });
+});
+
+describe('installSettingProblems', () => {
+  it('refuses ORM package extensions, install settings in a manifest, and a pnpmfile', () => {
+    deepStrictEqual(
+      installSettingProblems({
+        workspace: { packageExtensions: { prisma: { dependencies: { '@prisma/orm-x': '1' } } } },
+        manifests: [{ directory: '.', manifest: { pnpm: { overrides: {} } } }],
+        pnpmfileExists: true,
+      }).length,
+      3,
+    );
+  });
+});
+
+describe('lockfileProblems', () => {
+  const registry = { resolution: { integrity: 'sha512-x' } };
+
+  it('accepts one registry version of each ORM package', () => {
+    deepStrictEqual(
+      lockfileProblems(
+        {
+          packages: {
+            [`@prisma/orm-framework@${VERSION}`]: registry,
+            'arktype@2.2.10': registry,
+          },
+        },
+        SELF,
+      ),
+      [],
+    );
+  });
+
+  it('refuses two versions, and one that does not come from the registry', () => {
+    deepStrictEqual(
+      lockfileProblems(
+        {
+          packages: {
+            [`@prisma/orm-framework@${VERSION}`]: registry,
+            '@prisma/orm-framework@8.0.0-rc.25': registry,
+            '@prisma/orm-toolchain@file:../toolchain.tgz': {
+              resolution: { integrity: 'sha512-y', tarball: 'file:../toolchain.tgz' },
+            },
+          },
+        },
+        SELF,
+      ).length,
+      2,
+    );
   });
 });

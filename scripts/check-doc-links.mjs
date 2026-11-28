@@ -10,7 +10,7 @@
  *
  * Link forms read: inline links and images, including link text that wraps lines or holds
  * brackets and titles in quotes or parentheses; reference definitions; html `href` and `src`.
- * Links to https://github.com/prisma/orm-extension-paradedb/(blob|tree)/main/ are checked as repository paths. Other
+ * Links to this repository's default branch on GitHub, `https://github.com/<owner>/<name>/(blob|tree)/main/`, are checked as repository paths; the root `package.json`'s `repository.url` names the repository. Other
  * absolute URLs, links pinned to a tag or commit, `...` and `{{placeholder}}` are skipped.
  *
  * Known differences from GitHub's renderer: a code span that wraps lines is not recognised, an
@@ -33,8 +33,6 @@ const BLOCK_START = /^(?: {0,3}>\s?)* {0,3}$/;
 const DEFINITION = /^ {0,3}\[(?!\^)(?:[^\]\\]|\\.)+\]:\s*(?:<([^>\n]*)>|(\S+))/;
 const HTML_LINK = /<(?:a|img|source)\b[^>]*?\s(?:href|src)\s*=\s*["']([^"']*)["']/gi;
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-const GITHUB_MAIN =
-  /^https:\/\/github\.com\/prisma\/orm-extension-paradedb\/(?:blob|tree)\/main(?=$|[/?#])(\/[^?#]*)?(.*)$/;
 const ATX_HEADING = /^ {0,3}#{1,6}(\s|$)/;
 const EXPLICIT_ANCHOR = /<a\s[^>]*?\b(?:id|name)\s*=\s*["']([^"']+)["']/gi;
 const LINE_ANCHOR = /^L\d+(C\d+)?(-L\d+(C\d+)?)?$/;
@@ -333,8 +331,16 @@ export function resolveTarget(fromFile, path) {
   return resolved === '.' ? '' : resolved;
 }
 
-function localTarget(target) {
-  const github = GITHUB_MAIN.exec(target);
+function githubMainPattern(repository) {
+  if (repository === undefined) return null;
+  const escaped = repository.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  return new RegExp(
+    `^https://github\\.com/${escaped}/(?:blob|tree)/main(?=$|[/?#])(/[^?#]*)?(.*)$`,
+  );
+}
+
+function localTarget(target, githubMain) {
+  const github = githubMain?.exec(target);
   if (github) return `${github[1] || '/'}${github[2]}`;
   if (
     target === '' ||
@@ -353,10 +359,12 @@ function localTarget(target) {
  * whether git knows the path (`''` is the root), `io.isFile(path)` whether it is a file, and
  * `io.readFile(path)` returns its text.
  */
+/** `io.githubRepository`, `owner/name`, makes links to that repository's default branch checked too. */
 export function checkFile(file, content, io) {
   const problems = [];
+  const githubMain = githubMainPattern(io.githubRepository);
   for (const { target, line } of extractLinks(content)) {
-    const local = localTarget(target);
+    const local = localTarget(target, githubMain);
     if (local === null) continue;
     const { path, query, anchor } = splitTarget(local);
     const resolved = resolveTarget(file, path);
@@ -400,6 +408,16 @@ function listRepositoryFiles(root) {
     });
 }
 
+function githubRepositoryOf(root) {
+  let url;
+  try {
+    url = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).repository?.url;
+  } catch {
+    return undefined;
+  }
+  return /github\.com[/:]([^/]+\/[^/.]+)(?:\.git)?$/.exec(url ?? '')?.[1];
+}
+
 function createRepositoryIo(root, files) {
   const fileSet = new Set(files);
   const known = new Set(['', ...files]);
@@ -409,6 +427,7 @@ function createRepositoryIo(root, files) {
   }
   const cache = new Map();
   return {
+    githubRepository: githubRepositoryOf(root),
     exists: (path) => known.has(path),
     isFile: (path) => fileSet.has(path),
     readFile: (path) => {

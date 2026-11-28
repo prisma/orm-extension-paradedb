@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /**
- * Re-emits `ops.json` and `migration.json` of the extension's head migrations, the ones that end at the hash `migrations/refs/head.json` names, by running each one's `migration.ts`, then formats them as Biome would.
+ * Re-emits `ops.json` and `migration.json` of the published package's head migrations, the ones that end at the hash `migrations/refs/head.json` names, by running each one's `migration.ts`, then formats them as Biome would.
  *
  * Older migrations are published and never change, so they are left as they are. A change to `src/contract.prisma` needs a new migration, not this script.
  */
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { publishedPackage, repositoryRoot } from './workspace.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const packageDirectory = join(root, 'packages', 'orm-extension-paradedb');
+const root = repositoryRoot;
+const packageDirectory = join(root, publishedPackage(root).directory);
 const migrationsDirectory = join(packageDirectory, 'migrations');
 
 function readJson(path) {

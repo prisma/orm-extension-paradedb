@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Fails when the lists of `@prisma/orm-*` entrypoints in DEVELOPING.md differ from what the TypeScript files in this repository import: the package's `src/` folder in one list, every other file in the other. Imports of extension packages (`@prisma/orm-extension-*`) are not listed.
+ * Fails when the lists of `@prisma/orm-*` entrypoints in DEVELOPING.md differ from what the TypeScript files in this repository import: the published package's `src/` folder in one list (its source, without the generated `.d.ts` files, which are not published), every other file in the other. Imports of extension packages (`@prisma/orm-extension-*`) are not listed.
  */
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { publishedPackage, repositoryRoot } from './workspace.mjs';
 
-const SHIPPED_FOLDER = 'packages/orm-extension-paradedb/src/';
 const ORM_ENTRYPOINT = /^@prisma\/orm-(?!extension-)[a-z-]+\/.+$/;
 
 export function ormEntrypoints(source) {
@@ -41,7 +41,8 @@ export function differences(section, listed, imported) {
 }
 
 function main() {
-  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const root = repositoryRoot;
+  const shippedFolder = `${publishedPackage(root).directory}/src/`;
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
     cwd: root,
     encoding: 'utf8',
@@ -50,7 +51,8 @@ function main() {
     .filter((file) => file.endsWith('.ts') && !file.includes('/migrations/snapshots/'));
   const imported = { shipped: new Set(), development: new Set() };
   for (const file of files) {
-    const section = file.startsWith(SHIPPED_FOLDER) ? 'shipped' : 'development';
+    const section =
+      file.startsWith(shippedFolder) && !file.endsWith('.d.ts') ? 'shipped' : 'development';
     for (const entry of ormEntrypoints(readFileSync(join(root, file), 'utf8'))) {
       imported[section].add(entry);
     }

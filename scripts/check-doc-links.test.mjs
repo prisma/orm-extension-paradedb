@@ -31,6 +31,7 @@ function fakeRepo(files) {
     for (let i = 1; i < parts.length; i++) directories.add(parts.slice(0, i).join('/'));
   }
   return {
+    githubRepository: 'prisma/orm-extension-paradedb',
     exists: (path) => path === '' || path in files || directories.has(path),
     isFile: (path) => path in files,
     readFile: (path) => files[path],

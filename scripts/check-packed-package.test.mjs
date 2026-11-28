@@ -5,6 +5,7 @@ import {
   missingExportTargets,
   packageNameOf,
   protocolLeaks,
+  publishProblems,
   undeclaredImports,
 } from './check-packed-package.mjs';
 
@@ -86,6 +87,28 @@ describe('undeclaredImports', () => {
         shipsOwnTypes: () => false,
       }).length,
       2,
+    );
+  });
+});
+
+describe('publishProblems', () => {
+  it('refuses a development build of an ORM package and any prisma CLI override', () => {
+    deepStrictEqual(
+      publishProblems(
+        {
+          peerDependencies: { '@prisma/orm-framework': '8.0.0-rc.25-dev.25' },
+          dependencies: { arktype: '2.2.9' },
+        },
+        { 'prisma>@prisma/orm-framework': '8.0.0-rc.25-dev.25', 'esbuild@<0.25': '0.25.0' },
+      ).length,
+      2,
+    );
+  });
+
+  it('accepts released versions and no override', () => {
+    deepStrictEqual(
+      publishProblems({ peerDependencies: { '@prisma/orm-framework': '^8.0.1' } }, {}),
+      [],
     );
   });
 });

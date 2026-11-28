@@ -6,15 +6,18 @@
  * - every `exports` target is in the tarball;
  * - every package that the shipped JavaScript and declaration files import is in `dependencies` or `peerDependencies` (an application never installs `devDependencies`), and one without types of its own has its `@types/*` package there too.
  *
+ * With `--for-publish`, it also refuses what must never reach npm: an `@prisma/orm-*` entry that names a development build (`-dev.`), and any override of the `prisma` CLI's dependencies in `pnpm-workspace.yaml`, which an application installing the package would not have. The publish workflow runs it so.
+ *
  * Run it after `pnpm build`. The tarballs go to `.pack/`, which git ignores.
  */
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { publishedPackages, readWorkspaceYaml, repositoryRoot } from './workspace.mjs';
 
 const SHIPPED_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 const ALL_FIELDS = [...SHIPPED_FIELDS, 'devDependencies'];
@@ -93,7 +96,27 @@ function containsDeclarations(directory, depth = 0) {
   });
 }
 
-function checkPackage(root, directory, packDirectory) {
+export function publishProblems(manifest, overrides) {
+  const problems = SHIPPED_FIELDS.flatMap((field) =>
+    Object.entries(manifest[field] ?? {})
+      .filter(([name, spec]) => name.startsWith('@prisma/orm-') && spec.includes('-dev.'))
+      .map(
+        ([name, spec]) =>
+          `${field} ${name}@${spec} names a development build, which is never published`,
+      ),
+  );
+  for (const key of Object.keys(overrides)) {
+    if (key.startsWith('prisma>')) {
+      problems.push(
+        `pnpm-workspace.yaml overrides ${key}: the package was built and tested with a CLI that an application does not get; publish only once no override is needed`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Packs the package in `directory` into `packDirectory` and returns the tarball's path, its file list and its manifest. */
+export function packPackage(root, directory, packDirectory) {
   const packageDirectory = join(root, directory);
   const before = new Set(readdirSync(packDirectory));
   execFileSync('pnpm', ['pack', '--pack-destination', packDirectory], {
@@ -103,7 +126,7 @@ function checkPackage(root, directory, packDirectory) {
   const tarball = readdirSync(packDirectory).find(
     (name) => name.endsWith('.tgz') && !before.has(name),
   );
-  if (tarball === undefined) return [`${directory}: pnpm pack wrote no tarball`];
+  if (tarball === undefined) throw new Error(`${directory}: pnpm pack wrote no tarball`);
   const tarballPath = join(packDirectory, tarball);
   const extracted = join(packDirectory, tarball.replace(/\.tgz$/, ''));
   mkdirSync(extracted, { recursive: true });
@@ -113,12 +136,19 @@ function checkPackage(root, directory, packDirectory) {
     .filter((line) => line !== '')
     .map((line) => line.replace(/^package\//, ''));
   const manifest = JSON.parse(readFileSync(join(extracted, 'package', 'package.json'), 'utf8'));
+  return { tarball, tarballPath, extracted, listing, manifest };
+}
+
+function checkPackage(root, directory, packDirectory, forPublish) {
+  const packageDirectory = join(root, directory);
+  const { tarball, extracted, listing, manifest } = packPackage(root, directory, packDirectory);
   const codeFiles = new Map(
     listing
       .filter((file) => CODE_FILE.test(file))
       .map((file) => [file, readFileSync(join(extracted, 'package', file), 'utf8')]),
   );
   return [
+    ...(forPublish ? publishProblems(manifest, readWorkspaceYaml(root).overrides ?? {}) : []),
     ...protocolLeaks(manifest),
     ...missingExportTargets(manifest, listing),
     ...undeclaredImports({
@@ -132,23 +162,21 @@ function checkPackage(root, directory, packDirectory) {
   ].map((problem) => `${tarball}: ${problem}`);
 }
 
-function publishedPackageDirectories(root) {
-  return readdirSync(join(root, 'packages'), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => `packages/${entry.name}`)
-    .filter(
-      (directory) =>
-        JSON.parse(readFileSync(join(root, directory, 'package.json'), 'utf8')).private !== true,
-    );
-}
-
-function main() {
-  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+export function freshPackDirectory(root) {
   const packDirectory = join(root, '.pack');
   rmSync(packDirectory, { recursive: true, force: true });
   mkdirSync(packDirectory);
-  const directories = publishedPackageDirectories(root);
-  const problems = directories.flatMap((directory) => checkPackage(root, directory, packDirectory));
+  return packDirectory;
+}
+
+function main() {
+  const root = repositoryRoot;
+  const forPublish = process.argv.includes('--for-publish');
+  const packDirectory = freshPackDirectory(root);
+  const directories = publishedPackages(root).map(({ directory }) => directory);
+  const problems = directories.flatMap((directory) =>
+    checkPackage(root, directory, packDirectory, forPublish),
+  );
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) {
     console.error(`\n${problems.length} problem(s) in the packed tarballs`);

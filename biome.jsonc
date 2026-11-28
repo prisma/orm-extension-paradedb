@@ -39,6 +39,17 @@
         "noExplicitAny": "error"
       },
       "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["@internal/**", "@repo/**", "**/dist/**", "**/dist"],
+                "message": "Import Prisma ORM only through a published @prisma/orm-* entrypoint: @internal/* and @repo/* are private packages of the ORM repository, and a path into dist bypasses a package's exports. See DEVELOPING.md."
+              }
+            ]
+          }
+        },
         "useImportType": "error",
         "noParameterAssign": "error",
         "useAsConstAssertion": "error",

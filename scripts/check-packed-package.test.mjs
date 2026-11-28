@@ -1,0 +1,91 @@
+import { deepStrictEqual } from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  importedPackages,
+  missingExportTargets,
+  packageNameOf,
+  protocolLeaks,
+  undeclaredImports,
+} from './check-packed-package.mjs';
+
+describe('protocolLeaks', () => {
+  it('finds workspace and catalog specifiers in every dependency field', () => {
+    deepStrictEqual(
+      protocolLeaks({
+        dependencies: { a: 'catalog:', b: '1.0.0' },
+        devDependencies: { c: 'workspace:*' },
+      }).length,
+      2,
+    );
+  });
+});
+
+describe('missingExportTargets', () => {
+  it('names an export target the tarball lacks', () => {
+    deepStrictEqual(
+      missingExportTargets(
+        { exports: { './a': './dist/a.mjs', './b': { import: './dist/b.mjs' } } },
+        ['dist/a.mjs'],
+      ),
+      ['exports names dist/b.mjs, which the tarball does not contain'],
+    );
+  });
+});
+
+describe('packageNameOf', () => {
+  it('reads scoped and bare names, and ignores paths, private imports and builtins', () => {
+    deepStrictEqual(
+      ['@prisma/orm-framework/utils/casts', 'arktype', './x', '#y', 'node:fs', 'fs'].map(
+        packageNameOf,
+      ),
+      ['@prisma/orm-framework', 'arktype', null, null, null, null],
+    );
+  });
+});
+
+describe('importedPackages', () => {
+  it('reads imports, re-exports, import types and dynamic imports, not prose', () => {
+    deepStrictEqual(
+      importedPackages(
+        "// see 'nope'\nimport a from 'a';\nexport * from 'b/sub';\ntype C = import('c').C;\nawait import('d');",
+      ),
+      ['a', 'b', 'c', 'd'],
+    );
+  });
+});
+
+describe('undeclaredImports', () => {
+  const manifest = {
+    name: 'self',
+    dependencies: { arktype: '2.0.0' },
+    peerDependencies: { '@prisma/orm-framework': '8.0.0' },
+    devDependencies: { pg: '8.0.0' },
+  };
+
+  it('accepts dependencies, peers and the package itself', () => {
+    deepStrictEqual(
+      undeclaredImports({
+        manifest,
+        files: new Map([
+          ['dist/a.mjs', "import 'arktype'; import '@prisma/orm-framework/x'; import 'self/y';"],
+        ]),
+        shipsOwnTypes: () => true,
+      }),
+      [],
+    );
+  });
+
+  it('refuses a development dependency, and an untyped package without its types package', () => {
+    deepStrictEqual(
+      undeclaredImports({
+        manifest,
+        files: new Map([
+          ['dist/a.mjs', "import 'pg';"],
+          ['dist/a.d.mts', "import 'arktype';"],
+        ]),
+        shipsOwnTypes: () => false,
+      }).length,
+      2,
+    );
+  });
+});

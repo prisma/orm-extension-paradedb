@@ -11,7 +11,7 @@
  * - `tsc` typechecks a file that imports every entrypoint of this package and the emitted contract;
  * - declaration emit of the exported contract still fails only with TS2742, the gap DEVELOPING.md records ("Declaration emit of an exported contract fails when pnpm installed the ORM packages"), for a contract without this package as well. When the ORM fixes it, this check fails: then require that declaration emit passes, and remove the gap's entry.
  *
- * The application gets the repository's `prisma>@prisma/orm-*` overrides while they exist, because without them the CLI writes the contract in its own copy's older format (DEVELOPING.md, "The `prisma` CLI brings its own copy of the toolchain").
+ * The application takes the repository's release-age settings, so it installs the versions the repository does, and its `prisma>@prisma/orm-*` overrides while they exist, because without them the CLI writes the contract in its own copy's older format (DEVELOPING.md, "The `prisma` CLI brings its own copy of the toolchain").
  */
 
 import { spawnSync } from 'node:child_process';
@@ -195,14 +195,18 @@ function main() {
     devVersion,
   });
   writeFileSync(join(directory, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  const workspace = readWorkspaceYaml(root);
   const cliOverrides = Object.fromEntries(
-    Object.entries(readWorkspaceYaml(root).overrides ?? {}).filter(([key]) =>
-      key.startsWith('prisma>'),
-    ),
+    Object.entries(workspace.overrides ?? {}).filter(([key]) => key.startsWith('prisma>')),
   );
   writeFileSync(
     join(directory, 'pnpm-workspace.yaml'),
-    stringify({ packages: ['.'], overrides: cliOverrides }),
+    stringify({
+      packages: ['.'],
+      minimumReleaseAge: workspace.minimumReleaseAge,
+      minimumReleaseAgeExclude: workspace.minimumReleaseAgeExclude,
+      overrides: cliOverrides,
+    }),
   );
   for (const [file, content] of Object.entries(files))
     writeFileSync(join(directory, file), content);

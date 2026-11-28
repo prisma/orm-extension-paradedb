@@ -1,7 +1,7 @@
 /**
- * An application that exports a contract written with `defineContract` and builds with `declaration: true` needs TypeScript to name every type the contract's inferred type mentions, through the export paths of the packages it installs. Each source in `declaration-emit/` imports this package by its published name, so it is checked against the built `dist`, as an application sees it.
+ * An application that exports a contract written with `defineContract` and builds with `declaration: true` needs TypeScript to name every type the contract's inferred type mentions, through the export paths of the packages it installs. Each source in `declaration-emit/` imports this package by its published name, so it is checked against the built `dist`.
  *
- * Installed by pnpm, the ORM's own packages already leave types TypeScript cannot name, in a contract that uses no extension (DEVELOPING.md, "Gaps in the published packages"). So each contract that uses this package is compared with the same contract without it: this package must add no type that cannot be named.
+ * The ORM packages are resolved through the links pnpm gives this package (`preserveSymlinks`), which is how TypeScript sees them when they are reachable from the application's own `node_modules`. Under pnpm's default layout an application does not have that, and declaration emit fails for any contract, with or without this package: that gap is DEVELOPING.md's "Declaration emit of an exported contract fails when pnpm installed the ORM packages", and `scripts/check-application.mjs` checks it in a real install.
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,13 +24,8 @@ const applicationOptions: ts.CompilerOptions = {
   emitDeclarationOnly: true,
   skipLibCheck: true,
   resolveJsonModule: true,
+  preserveSymlinks: true,
   types: [],
-};
-
-const withoutThisPackage: Record<string, string> = {
-  'bm25-index.ts': 'plain.ts',
-  'mixed.ts': 'pgvector.ts',
-  'paradedb.ts': 'plain.ts',
 };
 
 function declarationErrors(source: string): readonly string[] {
@@ -41,32 +36,23 @@ function declarationErrors(source: string): readonly string[] {
   const diagnostics = [...ts.getPreEmitDiagnostics(program, sourceFile), ...result.diagnostics];
   return [
     ...new Set(
-      diagnostics.map((diagnostic) =>
-        `TS${diagnostic.code}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')}`
-          .replace(/inferred type of '[^']+'/, 'inferred type of the contract')
-          .replace(/'\.pnpm\/[^/]+\/node_modules\//, "'"),
+      diagnostics.map(
+        (diagnostic) =>
+          `TS${diagnostic.code}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')}`,
       ),
     ),
-  ].sort();
+  ];
 }
 
 describe('declaration emit of an exported contract that uses this package', () => {
-  it('has a source per contract shape, and one without this package to compare each with', () => {
-    expect(sources).toEqual([
-      'bm25-index.ts',
-      'mixed.ts',
-      'paradedb.ts',
-      'pgvector.ts',
-      'plain.ts',
-    ]);
+  it('has a source per contract shape', () => {
+    expect(sources).toEqual(['bm25-index.ts', 'mixed.ts', 'paradedb.ts']);
   });
 
-  it.each(Object.entries(withoutThisPackage))(
-    '%s adds no type that cannot be named to %s',
-    (source, baseline) => {
-      const withoutIt = declarationErrors(baseline);
-      const added = declarationErrors(source).filter((error) => !withoutIt.includes(error));
-      expect(added).toEqual([]);
+  it.each(sources)(
+    '%s',
+    (source) => {
+      expect(declarationErrors(source)).toEqual([]);
     },
     60_000,
   );

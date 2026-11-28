@@ -28,8 +28,13 @@ function run(command: string, args: readonly string[], databaseUrl: string): Pro
 
 export default async function setup(project: TestProject) {
   const database = await createDatabase();
-  await run('prisma', ['db', 'init'], database.url);
-  await run('tsx', ['scripts/seed.ts'], database.url);
+  try {
+    await run('prisma', ['db', 'init'], database.url);
+    await run('tsx', ['scripts/seed.ts'], database.url);
+  } catch (error) {
+    await database.drop().catch(() => undefined);
+    throw error;
+  }
   project.provide('databaseUrl', database.url);
   return () => database.drop();
 }

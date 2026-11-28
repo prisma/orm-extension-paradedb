@@ -1,8 +1,7 @@
 # Code owners for the ParadeDB extension.
 #
-# Every PR auto-routes to @prisma/ORM-TS-Maintain for review. Branch
-# protection on `main` requires at least one approving review from a
-# code owner before merge (see CONTRIBUTING.md).
+# Every pull request routes to @prisma/ORM-TS-Maintain for review
+# (CONTRIBUTING.md, "Pull request expectations").
 #
 # This is intentionally a flat ownership rule: until the maintainer
 # group is large enough to warrant subsystem-level routing, a single

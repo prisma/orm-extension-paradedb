@@ -11,7 +11,7 @@ jobs:
     permissions:
       contents: read # Permission to read repository contents
       pull-requests: write # Permission for posting comments
-    uses: prisma/.github/.github/workflows/secret_detection.yml@main
+    uses: prisma/.github/.github/workflows/secret_detection.yml@6dd61c87e641a5c5d113789b12d07c7a4e36133e # main on 2026-09-18
     secrets: inherit
   code-scanning:
     name: Code Scanning / semgrep

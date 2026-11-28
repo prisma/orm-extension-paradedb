@@ -3,6 +3,9 @@ name: CI
 on:
   pull_request:
   merge_group:
+  # A run on main saves the caches that pull requests restore, and shows main's state after each merge.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -55,8 +58,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Lint and formatting (including imports of private ORM packages)
         run: pnpm lint
-      - name: Validate package manifests and the prisma CLI overrides
+      - name: Validate package manifests, the lockfile and the prisma CLI overrides
         run: pnpm lint:manifests
+      - name: Run the prisma-8 skill's own pin check, as an outside author would
+        run: pnpm lint:upgrade-flow
       - name: Check Markdown links
         run: pnpm lint:doc-links
       - name: Check DEVELOPING.md lists every ORM entrypoint imported
@@ -89,6 +94,7 @@ jobs:
   test-database:
     name: Database Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       PARADEDB_URL: postgres://postgres:postgres@localhost:5434/postgres
     steps:
@@ -98,7 +104,12 @@ jobs:
       - uses: ./.github/actions/setup
       # The same image, pinned by digest, that contributors start locally.
       - name: Start ParadeDB
-        run: docker compose --project-directory examples/paradedb-demo up --detach --wait
+        run: docker compose up --detach --wait
+      - name: Show where pg_search installs and what it requires
+        run: >-
+          docker compose exec -T paradedb psql -U postgres -d template1
+          -c "SELECT name, version, schema, requires FROM pg_available_extension_versions WHERE name IN ('pg_search', 'vector')"
+          -c "SELECT e.extname, n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build
@@ -107,6 +118,9 @@ jobs:
         run: pnpm test:database
       - name: Check working tree is clean
         run: pnpm check:clean-tree
+      - name: Show the server's log
+        if: failure()
+        run: docker compose logs
 
   fixtures:
     name: Contracts and Migrations
@@ -138,3 +152,32 @@ jobs:
         run: pnpm build
       - name: Check the tarball an application installs
         run: pnpm check:publish-deps
+
+  application:
+    name: Application
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Install the packed package into a new application, emit and typecheck
+        run: pnpm check:application "$RUNNER_TEMP/application"
+
+  # The one check branch protection requires: it fails when any job above failed, was cancelled or was skipped.
+  ci:
+    name: CI
+    if: ${{ always() }}
+    needs: [build, typecheck, lint, test, test-database, fixtures, package, application]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          test -z "$(echo "$RESULTS" | tr ' ' '\n' | grep -v '^success$')"

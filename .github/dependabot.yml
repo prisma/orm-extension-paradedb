@@ -1,9 +1,9 @@
 # Dependabot configuration.
 #
 # Three ecosystems are watched: npm (the pnpm workspace, from the root),
-# github-actions (every action is pinned to a commit SHA, and Dependabot moves
-# the pin and its version comment), and docker-compose (the demo's ParadeDB
-# image, pinned by digest, which CI's database tests also start).
+# github-actions (every action and reusable workflow is pinned to a commit SHA, and Dependabot moves
+# the pin and its version comment), and docker-compose (the ParadeDB
+# image in the root docker-compose.yaml, pinned by digest, which CI's database tests start).
 #
 # Cooldown ("soak time") delays each non-security update so the wider
 # ecosystem has a chance to surface bad releases before we take them: a
@@ -99,7 +99,7 @@ updates:
         versions: [">=6.1"]
 
   - package-ecosystem: docker-compose
-    directory: /examples/paradedb-demo
+    directory: /
     schedule:
       interval: weekly
       day: monday

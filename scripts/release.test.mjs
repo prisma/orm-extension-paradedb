@@ -1,0 +1,152 @@
+import { deepStrictEqual, throws } from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  changelogSection,
+  distTagFor,
+  levelOf,
+  planRelease,
+  versionChanged,
+  wasEverGa,
+} from './release.mjs';
+
+const TODAY = ['0.16.0', '0.17.0', '8.0.0-rc.25', '8.0.0-rc.25-dev.29'];
+
+describe('levelOf', () => {
+  it('reads each level from the version', () => {
+    deepStrictEqual(['8.0.1', '8.0.1-ea.0', '8.1.0-preview.2', '8.2.0-rc.1'].map(levelOf), [
+      'ga',
+      'ea',
+      'preview',
+      'rc',
+    ]);
+  });
+
+  it('refuses a development build and an unknown suffix', () => {
+    throws(() => levelOf('8.0.1-dev.4'), /no level/);
+    throws(() => levelOf('8.0.1-beta.1'), /no level/);
+    throws(() => levelOf('8.0.1-ea'), /no level/);
+  });
+});
+
+describe('wasEverGa', () => {
+  it('does not count 0.x versions or pre-releases', () => {
+    deepStrictEqual(wasEverGa(TODAY), false);
+  });
+
+  it('counts a plain version from 1.0.0', () => {
+    deepStrictEqual(wasEverGa([...TODAY, '8.0.1']), true);
+  });
+});
+
+describe('distTagFor', () => {
+  it('gives latest to a version below GA while the package has never been GA', () => {
+    deepStrictEqual(distTagFor('8.0.1-ea.0', TODAY), 'latest');
+  });
+
+  it('gives the level tag to a version below GA once the package has been GA', () => {
+    deepStrictEqual(distTagFor('8.1.0-ea.0', [...TODAY, '8.0.1']), 'ea');
+    deepStrictEqual(distTagFor('8.1.0-rc.0', [...TODAY, '8.0.1']), 'rc');
+  });
+
+  it('gives latest to a GA version', () => {
+    deepStrictEqual(distTagFor('8.1.0', [...TODAY, '8.0.1']), 'latest');
+  });
+});
+
+describe('versionChanged', () => {
+  it('compares the versions before and after the push', () => {
+    deepStrictEqual(
+      [versionChanged('8.0.1-ea.0', '8.0.1-ea.0'), versionChanged('8.0.1-ea.0', '8.0.1-ea.1')],
+      [false, true],
+    );
+  });
+
+  it('counts an unreadable earlier version as a change', () => {
+    deepStrictEqual(versionChanged(null, '8.0.1-ea.0'), true);
+  });
+});
+
+describe('changelogSection', () => {
+  const changelog = [
+    '# Changelog',
+    '',
+    '## Unreleased',
+    '',
+    '- next',
+    '',
+    '## 8.0.1-ea.1',
+    '',
+    '- a fix',
+    '',
+    '## 8.0.1-ea.0 (2026-12-01)',
+    '',
+    '- first',
+    '- second',
+    '',
+  ].join('\n');
+
+  it('returns the section body without its heading', () => {
+    deepStrictEqual(changelogSection(changelog, '8.0.1-ea.0'), '- first\n- second');
+    deepStrictEqual(changelogSection(changelog, '8.0.1-ea.1'), '- a fix');
+  });
+
+  it('matches the version exactly, not as a prefix or a pattern', () => {
+    deepStrictEqual(changelogSection(changelog, '8.0.1-ea'), null);
+    deepStrictEqual(
+      changelogSection(changelog.replace('8.0.1-ea.1', '8x0x1-ea.1'), '8.0.1-ea.1'),
+      null,
+    );
+  });
+
+  it('returns null for a missing or empty section', () => {
+    deepStrictEqual(changelogSection(changelog, '8.0.2'), null);
+    deepStrictEqual(changelogSection('## 8.0.2\n\n## 8.0.1\n- x\n', '8.0.2'), null);
+  });
+});
+
+describe('planRelease', () => {
+  const base = {
+    version: '8.0.1-ea.0',
+    versionBefore: '8.0.1-ea.0',
+    registry: TODAY,
+    ref: 'refs/heads/main',
+  };
+
+  it('releases a push to main that changes the version', () => {
+    deepStrictEqual(
+      planRelease({ ...base, eventName: 'push', versionBefore: '0.18.0', dryRunInput: '' }),
+      { version: '8.0.1-ea.0', tag: 'latest', prerelease: true, release: true, dryRun: false },
+    );
+  });
+
+  it('does not release a push that leaves the version alone', () => {
+    deepStrictEqual(planRelease({ ...base, eventName: 'push', dryRunInput: '' }).release, false);
+  });
+
+  it('treats a dispatch as a dry run unless dry-run is false', () => {
+    const dispatch = { ...base, eventName: 'workflow_dispatch', ref: 'refs/heads/topic' };
+    deepStrictEqual(planRelease({ ...dispatch, dryRunInput: 'true' }).dryRun, true);
+    deepStrictEqual(planRelease({ ...dispatch, dryRunInput: '' }).dryRun, true);
+    deepStrictEqual(planRelease({ ...dispatch, dryRunInput: 'true' }).release, true);
+  });
+
+  it('refuses a real publish outside main', () => {
+    throws(
+      () =>
+        planRelease({
+          ...base,
+          eventName: 'workflow_dispatch',
+          dryRunInput: 'false',
+          ref: 'refs/heads/topic',
+        }),
+      /only from main/,
+    );
+  });
+
+  it('refuses a development build', () => {
+    throws(
+      () => planRelease({ ...base, eventName: 'push', version: '8.0.1-dev.4', dryRunInput: '' }),
+      /no level/,
+    );
+  });
+});

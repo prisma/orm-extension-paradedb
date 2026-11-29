@@ -6,6 +6,8 @@ on:
   # A run on main saves the caches that pull requests restore, and shows main's state after each merge.
   push:
     branches: [main]
+  # The publish workflow runs every check on the commit it publishes.
+  workflow_call:
 
 permissions:
   contents: read

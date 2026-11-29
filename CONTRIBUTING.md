@@ -143,6 +143,26 @@ In short, for each step from the installed release to the new one:
 
 If the flow gets something wrong for this repository, fix the flow in the ORM repository, so that the next outside author does not hit it too.
 
+## Making a release
+
+A release is a pull request that raises the package's `version`. When it merges, the `Publish` workflow (`.github/workflows/publish.yml`) publishes that version to npm, tags the commit `v<version>`, and creates a GitHub release.
+
+1. Choose the version. It takes the major and minor of the first Prisma ORM release it works with, and that release's level suffix while the package is below Generally Available: `8.0.1-ea.0` is the first, for release 8.0. A fix within a release raises the counter, as in `8.0.1-ea.1`. The [Prisma ORM's versioning page](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#version-numbers) explains the numbers.
+2. In one pull request, set `version` in `packages/orm-extension-paradedb/package.json`, and in [`CHANGELOG.md`](./CHANGELOG.md) move the entries under `Unreleased` to a new heading `## <version>` below it.
+3. Merge it. The workflow runs every check from `ci.yml` on the merged commit. It refuses to publish when the changelog has no section for the version, when the version does not sort above every version npm has (so it is not published already), when an `@prisma/orm-*` entry names a development build, or while `pnpm-workspace.yaml` overrides the `prisma` CLI's dependencies.
+
+The workflow picks the npm dist-tag from the version, by the ORM's rules: `latest` for a GA version, and for a version below GA while the package has never had a GA version. After that, a version below GA goes under its level's tag (`ea`, `preview` or `rc`), so that a plain install keeps giving the last GA version. The `0.x` versions on npm do not count as GA. A version below GA is marked as a pre-release on GitHub. `scripts/release.mjs` holds these decisions, and its tests show each case.
+
+To check the machinery without publishing, run the workflow by hand from any branch: `gh workflow run publish.yml --ref <branch> -f dry-run=true`, or **Run workflow** on the Actions tab, where dry run is on by default. A dry run runs every check and `pnpm publish --dry-run`, and publishes, tags and releases nothing. When one of the refusals above applies, it still shows what would be published, then fails and names the refusal. Until release 8.0 every dry run fails that way, because the package is pinned to an ORM development build with CLI overrides ([`DEVELOPING.md`](./DEVELOPING.md#the-orm-packages-are-pinned-to-a-development-build)).
+
+If a publish fails after the version merged, fix the cause on `main`, then run the workflow by hand from `main` with dry run off. A real publish runs only from `main`.
+
+Publishing uses npm's trusted publishing: npm accepts the workflow's own identity from GitHub, so the repository holds no npm token, and each version carries a provenance statement that links it to the commit and the run that built it. [`DEVELOPING.md`](./DEVELOPING.md#publishing) has the one-time setup on npm.
+
+## The run against the ORM's development builds
+
+Each night, the workflow `.github/workflows/compat-dev.yml` installs the newest `@prisma/orm-*` packages under npm's `dev` tag, which the ORM publishes from every push to its `main`, in place of the versions this repository declares, and points the `prisma` CLI's own copy of the toolchain at them too. Then it builds, typechecks, and runs the unit and database tests. When it fails, it opens an issue labelled `compat-dev`, or comments on the one already open. Find out whether the ORM broke something this package relies on, which belongs in an issue on the ORM repository, or whether this package has to change before it moves to the next ORM release. Close the issue when the run passes again. Run it by hand with `gh workflow run compat-dev.yml`.
+
 ## Reporting bugs
 
 Please include the version of `@prisma/orm-extension-paradedb`, the versions of the `@prisma/orm-*` packages and of ParadeDB, a small reproduction, and what you expected to happen.

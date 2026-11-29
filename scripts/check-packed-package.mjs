@@ -6,7 +6,7 @@
  * - every `exports` target is in the tarball;
  * - every package that the shipped JavaScript and declaration files import is in `dependencies` or `peerDependencies` (an application never installs `devDependencies`), and one without types of its own has its `@types/*` package there too.
  *
- * With `--for-publish`, it also refuses what must never reach npm: an `@prisma/orm-*` entry that names a development build (`-dev.`); any override of the `prisma` CLI's dependencies in `pnpm-workspace.yaml`, which an application installing the package would not have; and a version that does not sort above every version the registry already has for the package. The publish workflow is to run it so, once one exists.
+ * With `--for-publish`, it also refuses what must never reach npm: an `@prisma/orm-*` entry that names a development build (`-dev.`); any override of the `prisma` CLI's dependencies in `pnpm-workspace.yaml`, which an application installing the package would not have; and a version that does not sort above every version the registry already has for the package. The publish workflow runs it so.
  *
  * Run it after `pnpm build`. The tarballs go to `.pack/`, which git ignores.
  */

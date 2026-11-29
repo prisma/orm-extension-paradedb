@@ -110,7 +110,7 @@ The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/o
 
 What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
 
-Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow is to run once it exists, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
+Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
 
 ### A Prisma schema contract cannot use the `bm25` index type through the config
 
@@ -152,6 +152,19 @@ It is checked by a test in `packages/orm-extension-paradedb/test/database/journe
 
 - **`pg_search` requires `vector`, and the migrations do not create it.** `pg_search.control` names `requires = 'vector'`, and the migrations run `CREATE EXTENSION IF NOT EXISTS "pg_search"` without `CASCADE`. On the ParadeDB image every new database already has both, from `template1`, so applications there do not meet this; a database without `vector` does, and the user guide tells its owner to run `CREATE EXTENSION vector;` first. A migration cannot fix it now: a second migration from the empty contract would lose the tie-break to the existing one, declaring `vector` in this package's contract would conflict with the pgvector extension, which declares it too, and any move of the head makes every existing database fail `db verify` until it migrates. When the head next moves for its own reasons, write that move's empty-database migration with `CREATE EXTENSION IF NOT EXISTS "pg_search" CASCADE`, edited by hand in its `migration.ts`.
 
+## Publishing
+
+[`CONTRIBUTING.md`](./CONTRIBUTING.md#making-a-release) says how a release is made. The workflow publishes with npm's trusted publishing: the job asks GitHub for an OIDC token (`id-token: write`), and npm accepts it in place of a token because the package names this repository and workflow as its trusted publisher. Nothing in the repository holds an npm token, and the workflow never sets `NODE_AUTH_TOKEN`: npm would use that and not try trusted publishing. The same identity signs the provenance statement npm shows beside each version. npm checks that the package's `repository` field names the repository that publishes, which `pnpm lint:manifests` keeps true.
+
+The publish job restores no pnpm store cache, so nothing that another run saved reaches the job that holds the publishing identity.
+
+### One-time setup on npm
+
+An owner of the `@prisma` scope on npm does this once, on the package's **Settings** page on npmjs.com, before the first publish from here:
+
+1. Under **Trusted Publisher**, add GitHub Actions with organization `prisma`, repository `orm-extension-paradedb` and workflow filename `publish.yml`, and no environment. Keep the trusted publisher that names the Prisma ORM repository until the package's code is deleted there, then remove it.
+2. Under **Publishing access**, require two-factor authentication and disallow tokens. Trusted publishing still works, and no token, however it leaked, can publish the package.
+
 ## Code scanning
 
 Code scanning is the organisation's default setup for CodeQL, which GitHub runs on pushes and pull requests; the repository has no CodeQL workflow of its own. While default setup is on, GitHub refuses results from an advanced CodeQL workflow, so a copy of the ORM repository's `codeql-analysis.yml` would only add a failing run.
@@ -167,7 +180,7 @@ For any author outside the ORM repository:
 - the root tooling: `biome.jsonc` with `biome-plugins/` (no bare casts, no bare throws, the restricted imports), `tsconfig.base.json`, `.husky/` and `lint-staged.config.mjs`, `scripts/check-commit-signoff.mjs`, `.tool-versions`, `.gitattributes`, `.gitignore`;
 - `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge`, `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI and the `minimumReleaseAgeExclude` entries for the ORM packages are temporary: they exist only while this repository follows a development build. Do not copy them;
 - `scripts/`, apart from `regen-head-migrations.mjs`, which only an extension with a contract space needs. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
-- `.github/workflows/ci.yml` apart from the `test-database` job, the setup action and Dependabot;
+- `.github/workflows/ci.yml` apart from the `test-database` job, `publish.yml` (the package's folder is in its `paths` and its publish steps), `compat-dev.yml` apart from its database steps, the setup action and Dependabot;
 - `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;
 - the CLI-driven test helpers: `test/support/prisma-cli.ts`, the declaration-emit test, the space-id test and the PSL round trip.
 

@@ -1,0 +1,73 @@
+name: Compatibility with the ORM's dev packages
+
+# Builds and tests this package against the newest Prisma ORM packages under the dev dist-tag,
+# which the ORM publishes from every push to its main, so that a break shows up before a release
+# carries it. A failure opens or updates one issue labelled compat-dev.
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-dev
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test against the dev packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      versions: ${{ steps.dev.outputs.versions }}
+    env:
+      PARADEDB_URL: postgres://postgres:postgres@localhost:5434/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Start ParadeDB
+        run: docker compose up --detach --wait
+      # The scripts need the yaml package, from the committed lockfile.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Point every Prisma ORM package, and the prisma CLI's copy, at the dev tag
+        id: dev
+        run: node scripts/use-orm-dev.mjs
+      - name: Install the dev packages
+        run: pnpm install --no-frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Type check
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Database tests
+        run: pnpm test:database
+      - name: Show the server's log
+        if: failure()
+        run: docker compose logs
+
+  report:
+    name: Record the failure in an issue
+    needs: test
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open or update the compat-dev issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ORM_VERSIONS: ${{ needs.test.outputs.versions }}
+        run: node scripts/report-compat-failure.mjs

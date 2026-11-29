@@ -1,0 +1,130 @@
+name: Publish
+
+# Publishes @prisma/orm-extension-paradedb to npm with trusted publishing and provenance.
+#   - A push to main that changes the package's version publishes that version, tags it v<version>,
+#     and creates a GitHub release from the version's CHANGELOG.md section.
+#   - A dispatch is a dry run unless dry-run is set to false; a real dispatch, from main only,
+#     is the way to retry a failed publish.
+# CONTRIBUTING.md describes how a release is made; scripts/release.mjs holds the decisions.
+
+on:
+  push:
+    branches: [main]
+    paths: [packages/orm-extension-paradedb/package.json]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Dry run: run every check and pnpm publish --dry-run; publish, tag and release nothing."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      release: ${{ steps.plan.outputs.release }}
+      dry-run: ${{ steps.plan.outputs.dry-run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Reaches github.event.before, where the version before the push is read.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Decide the version, dist-tag and whether this run releases
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          REF: ${{ github.ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/release.mjs plan
+
+  checks:
+    name: Checks
+    needs: plan
+    if: ${{ needs.plan.outputs.release == 'true' }}
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to npm
+    needs: [plan, checks]
+    if: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the git tag and the GitHub release
+      id-token: write # npm trusted publishing and provenance
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      DIST_TAG: ${{ needs.plan.outputs.tag }}
+      DRY_RUN: ${{ needs.plan.outputs.dry-run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No pnpm store cache in the job that holds the publishing identity.
+      - name: Setup mise
+        uses: jdx/mise-action@7e36c90d9ab29c415a2384db3006f3ec8a8cc654 # v4.2.4
+        with:
+          cache: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+
+      # In a dry run the two refusals below are recorded and the run fails at the end,
+      # after pnpm publish --dry-run has shown what would be published.
+      - name: Release notes from CHANGELOG.md
+        id: notes
+        continue-on-error: ${{ needs.plan.outputs.dry-run == 'true' }}
+        run: node scripts/release.mjs notes "$VERSION" "$RUNNER_TEMP/release-notes.md"
+      - name: Check the tarball for publishing
+        id: publish-check
+        continue-on-error: ${{ needs.plan.outputs.dry-run == 'true' }}
+        run: pnpm check:publish-deps --for-publish
+
+      - name: Publish (dry run)
+        if: ${{ needs.plan.outputs.dry-run == 'true' }}
+        working-directory: packages/orm-extension-paradedb
+        run: pnpm publish --access public --tag "$DIST_TAG" --no-git-checks --dry-run
+
+      # NODE_AUTH_TOKEN is never set: npm authenticates through the OIDC token of trusted publishing,
+      # and any NODE_AUTH_TOKEN, even an empty one, would stop it from trying.
+      - name: Publish
+        if: ${{ needs.plan.outputs.dry-run != 'true' }}
+        working-directory: packages/orm-extension-paradedb
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
+        run: pnpm publish --access public --tag "$DIST_TAG" --no-git-checks
+
+      - name: Tag v${{ needs.plan.outputs.version }} and create the GitHub release
+        if: ${{ needs.plan.outputs.dry-run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: node scripts/release.mjs github-release "$VERSION" "$RUNNER_TEMP/release-notes.md" "$PRERELEASE"
+
+      - name: A real publish would refuse
+        if: ${{ needs.plan.outputs.dry-run == 'true' && (steps.notes.outcome == 'failure' || steps.publish-check.outcome == 'failure') }}
+        env:
+          NOTES: ${{ steps.notes.outcome }}
+          PUBLISH_CHECK: ${{ steps.publish-check.outcome }}
+        run: |
+          echo "::error::A real publish of $VERSION would refuse. Release notes: $NOTES. Tarball check for publishing: $PUBLISH_CHECK. The failed steps above say why."
+          exit 1

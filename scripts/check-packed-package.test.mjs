@@ -91,6 +91,24 @@ describe('undeclaredImports', () => {
       2,
     );
   });
+
+  it('refuses a shipped declaration that imports a package the manifest does not declare', () => {
+    deepStrictEqual(
+      undeclaredImports({
+        manifest,
+        files: new Map([
+          [
+            'src/contract.d.ts',
+            "import type { CodecTypes } from '@prisma/orm-postgres/contract-types';",
+          ],
+        ]),
+        shipsOwnTypes: () => true,
+      }),
+      [
+        'src/contract.d.ts imports @prisma/orm-postgres, which is not a dependency or a peer dependency',
+      ],
+    );
+  });
 });
 
 describe('publishProblems', () => {

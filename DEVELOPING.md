@@ -68,7 +68,6 @@ The contract build, the migrations, the tests and the demo also import:
 - `@prisma/orm-postgres/static`
 - `@prisma/orm-target-postgres/target/migration`
 - `@prisma/orm-target-postgres/target/pack`
-- `@prisma/orm-target-postgres/target/prisma7-binding`
 - `@prisma/orm-target-postgres/target/types`
 - `@prisma/orm-toolchain/migration-tools/constants`
 - `@prisma/orm-toolchain/migration-tools/hash`
@@ -88,6 +87,8 @@ The extension owns a small contract and migrations of its own, which the ORM app
 - After changing `src/contract.prisma`, run `pnpm build:contract-space` in the package. It runs `prisma contract emit` with `prisma.config.ts`, which uses the database package's `defineConfig`, as an application does. The emitted `contract.d.ts` imports its types from `@prisma/orm-postgres/contract-types`.
 - `pnpm typecheck` also checks the emitted `contract.d.ts` files, including the migration snapshots, without `skipLibCheck`, so a name the emitter imports that the published types module lacks fails the check.
 - Each `migrations/<name>/migration.ts` re-emits its `ops.json` and `migration.json` when run: `pnpm exec tsx migrations/<name>/migration.ts`. A published migration never changes, so re-run only the newest ones. The oldest, `20260601T0000_install_pg_search_extension`, was emitted by an earlier release and is kept as it was published.
+
+The upgrade migration from the first head, `20261029T1342_declare_pg_search_extension`, runs `CREATE EXTENSION IF NOT EXISTS "pg_search" WITH SCHEMA "public"`, and `pg_search` can only be installed in schema `paradedb`. `20261129T0117_install_pg_search_from_first_head` goes from the first head straight to the current head with the statement the empty-database migration uses, so every database on the first head takes that shorter route instead, and the published migration is no longer reached.
 
 ## Code rules
 
@@ -109,7 +110,7 @@ The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/o
 
 What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
 
-Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish` refuses to publish while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
+Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow is to run once it exists, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
 
 ### A Prisma schema contract cannot use the `bm25` index type through the config
 
@@ -127,6 +128,10 @@ The fix belongs in the ORM: run its declaration-emit test against packed tarball
 
 Here: `scripts/check-application.mjs` (CI job `Application`) installs this package into such an application and asserts declaration emit still fails only with `TS2742`, for a contract with this package and one without. When it fails because the gap is closed, require that declaration emit passes there, and remove this entry. `test/declaration-emit.test.ts` resolves the ORM packages through this package's links (`preserveSymlinks`), where declaration emit passes, and requires no error for each contract that uses this package.
 
+### A pack cannot say that its extension requires another
+
+`pg_search` requires `vector`, and nothing in a pack can say so. A planned `CREATE EXTENSION` has no `CASCADE`, a pack's contract cannot declare `vector` beside the pgvector extension without the two conflicting when a command loads the configuration (ADR 321, decision 4), and contract spaces are applied in the order of their names (ADR 212), so composing pgvector does not install `vector` before `paradedb` needs it. Workaround: the user guide tells users to create `vector` themselves; see "Known problems in this package".
+
 ### The ORM's checks of an extension's data types and codecs are not published
 
 The ORM repository checks every extension it ships against rules a pack author does not see: a codec says how its output type is given, a data type casts from an SQL expression, a data type survives the alter-type check (`sql-expression-registration.test.ts`, `rendered-output-types.test.ts` and `postgres-alter-type-check.test.ts` under `test/integration/`). They are internal tests, so an outside extension cannot run them on its own descriptors. ParadeDB contributes no data type and no codec today (`runtime.ts` has `codecs: () => []`), so nothing is lost yet. When it adds one, nothing checks it against those rules until the ORM publishes them in a form an extension can run.
@@ -138,30 +143,38 @@ The source moved here from the ORM repository's `main` branch, which is ahead of
 The way off it:
 
 - When a release candidate contains what the source needs, move to it with the upgrade flow ([`CONTRIBUTING.md`](./CONTRIBUTING.md#upgrading-to-a-new-prisma-orm-release)), and follow each later release candidate the same way. The run against the ORM's `dev` packages stays, as an early warning that the ORM's `main` breaks this package.
-- Nothing is published from here before release 8.0. A version published on a release candidate would name that exact `8.0.0-rc.N` and could not accept `8.0.1`. The first publish is `0.18.0`, accepting `^8.0.1`, right after release 8.0 is published. Remove this entry, and the CLI overrides, in that change.
+- Nothing is published from here before release 8.0. A version published on a release candidate would name that exact `8.0.0-rc.N` and could not accept `8.0.1`. The first publish is `8.0.1-ea.0`, with peers `^8.0.1`, right after release 8.0 is published: its release number is the first Prisma release it works with (ADR 330's convention for packages outside the ORM repository), it sorts above every `8.0.0-rc.N` the registry has, so update tools offer it, and Early Access says any release may change it. The manifest already carries that version, which names no published package; `pnpm check:publish-deps --for-publish` refuses a version that does not sort above the registry's highest. Remove this entry, and the CLI overrides, in that change.
 - A version that names a development build is never published.
 
 ## Known problems in this package
 
-Each is checked by a test in `packages/orm-extension-paradedb/test/database/journey.test.ts` that asserts the problem, so the test fails once it is fixed: then remove the entry and make the test assert success.
+It is checked by a test in `packages/orm-extension-paradedb/test/database/journey.test.ts` that asserts the problem, so the test fails once it is fixed: then remove the entry and make the test assert success.
 
-- **`pg_search` requires `vector`, and the migrations do not create it.** `pg_search.control` names `requires = 'vector'`, and the migrations run `CREATE EXTENSION IF NOT EXISTS "pg_search"` without `CASCADE`. On the ParadeDB image every new database already has both, from `template1`, so applications there do not meet this; a database without `vector` does.
-- **The published upgrade migration from the first head creates `pg_search` in schema `public`.** `20261029T1342_declare_pg_search_extension` runs `CREATE EXTENSION IF NOT EXISTS "pg_search" WITH SCHEMA "public"`, and `pg_search` can only be installed in schema `paradedb`, which its control file names. A database on the first head that still has `pg_search`, as every such database does, skips the step and is fine. One that dropped `pg_search` cannot move with `db migrate`. A published migration never changes, so a fix would add a new path to the migration graph.
+- **`pg_search` requires `vector`, and the migrations do not create it.** `pg_search.control` names `requires = 'vector'`, and the migrations run `CREATE EXTENSION IF NOT EXISTS "pg_search"` without `CASCADE`. On the ParadeDB image every new database already has both, from `template1`, so applications there do not meet this; a database without `vector` does, and the user guide tells its owner to run `CREATE EXTENSION vector;` first. A migration cannot fix it now: a second migration from the empty contract would lose the tie-break to the existing one, declaring `vector` in this package's contract would conflict with the pgvector extension, which declares it too, and any move of the head makes every existing database fail `db verify` until it migrates. When the head next moves for its own reasons, write that move's empty-database migration with `CREATE EXTENSION IF NOT EXISTS "pg_search" CASCADE`, edited by hand in its `migration.ts`.
+
+## Code scanning
+
+Code scanning is the organisation's default setup for CodeQL, which GitHub runs on pushes and pull requests; the repository has no CodeQL workflow of its own. While default setup is on, GitHub refuses results from an advanced CodeQL workflow, so a copy of the ORM repository's `codeql-analysis.yml` would only add a failing run.
+
+The shared secret-detection workflow in `.github/workflows/pr-code-security.yml` is pinned to a commit of `prisma/.github`. That repository has no releases, so Dependabot never moves the pin: move it by hand to the commit the Prisma ORM repository's copy uses, whenever that one changes.
 
 ## Copying this repository
 
 This repository is the reference for a Prisma ORM extension built outside the ORM repository, and the next one is expected to copy it. Most of it is general.
 
-General, copy as it is:
+For any author outside the ORM repository:
 
 - the root tooling: `biome.jsonc` with `biome-plugins/` (no bare casts, no bare throws, the restricted imports), `tsconfig.base.json`, `.husky/` and `lint-staged.config.mjs`, `scripts/check-commit-signoff.mjs`, `.tool-versions`, `.gitattributes`, `.gitignore`;
-- `scripts/`, apart from `regen-head-migrations.mjs`, which only an extension with a contract space needs. The scripts read the package's name, folder and repository from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository is the root `package.json`'s `repository.url`;
-- `.github/`: the CI jobs other than `test-database`, the setup action, Dependabot, the security workflows, the templates and `CODEOWNERS`;
+- `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge`, `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI and the `minimumReleaseAgeExclude` entries for the ORM packages are temporary: they exist only while this repository follows a development build. Do not copy them;
+- `scripts/`, apart from `regen-head-migrations.mjs`, which only an extension with a contract space needs. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
+- `.github/workflows/ci.yml` apart from the `test-database` job, the setup action and Dependabot;
 - `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;
 - the CLI-driven test helpers: `test/support/prisma-cli.ts`, the declaration-emit test, the space-id test and the PSL round trip.
 
+For a package Prisma publishes, also: `.github/workflows/pr-code-security.yml`, which calls the Prisma organisation's shared workflow with its secrets; `CODEOWNERS`, which names a Prisma team; the issue templates' links; and the `@prisma` scope, on which publishing needs Prisma's rights. A community package is named `prisma-orm-<name>` instead (ADR 308), chooses its own license, and sets up its own secret scanning.
+
 ParadeDB's own, replace: the package's source, contract and migrations; `docker-compose.yaml`, the database tests and `test/support/paradedb-server.ts`; the demo.
 
-What to change in a copy: the root `package.json`'s `name` and `repository`; the package's `name`, `repository` and `keywords`; `CODEOWNERS`; the `CI` job's list of jobs, if the jobs change; and `DEVELOPING.md`'s entrypoint lists, which `pnpm lint:entrypoints` then keeps true.
+What to change in a copy: the root `package.json`'s `name`, `license` and `repository`; the package's `name`, `repository` and `keywords`; `CODEOWNERS`; the `CI` job's list of jobs, if the jobs change; and `DEVELOPING.md`'s entrypoint lists, which `pnpm lint:entrypoints` then keeps true.
 
 Biome refuses `@internal/*` and `@repo/*` imports because those are the ORM repository's private packages, and outside it the package manager would look them up on the public registry. A copy that wants a private workspace package of its own, such as shared test helpers, gives it another name. This repository copies its server helper into the package and the demo instead, so that the published package's tarball names no private package.

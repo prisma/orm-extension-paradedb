@@ -4,7 +4,7 @@ BM25 full-text search for Prisma ORM 8 on PostgreSQL, powered by [ParadeDB](http
 
 The extension adds a `bm25` index type to your contract and ParadeDB's search operators and functions to your queries. Its own migrations install `pg_search` in your database.
 
-> **Maturity level: none; this package has its own version.** It does not share Prisma ORM's release number. From Prisma release 8.0 its versions start at `0.18.0`, and any new version may change it. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
+> **Maturity level: Early Access.** Any release may change it. Its versions follow Prisma's release numbers, from `8.0.1-ea.0` for Prisma release 8.0: write `~8.0.1-ea.0`. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
 
 ## Install
 
@@ -137,7 +137,7 @@ const rows = await db.orm.public.Item.where((item) => item.description.paradeDbM
 
 The extension's own contract declares the `pg_search` PostgreSQL extension. When you run `prisma contract emit`, the extension's migrations are written under `migrations/paradedb/`, and `prisma db init`, `prisma db update` and `prisma db migrate` create `pg_search` if it is missing.
 
-The extension is declared without a schema, so it is found through the connection's search path. `prisma db sign` and `prisma db verify` accept `pg_search` in any schema on that path, such as the `extensions` schema of a Supabase project, and fail, naming the schema and the search path, when it is elsewhere.
+The extension is declared without a schema, so it is found through the connection's search path: `prisma db sign` and `prisma db verify` accept it in a schema on that path, and fail, naming the schema and the search path, when it is elsewhere.
 
 `pg_search` always installs into schema `paradedb`, which its control file names, and PostgreSQL's default search path (`"$user", public`) does not include it. Add it, for example for the whole database:
 
@@ -145,7 +145,7 @@ The extension is declared without a schema, so it is found through the connectio
 ALTER DATABASE mydb SET search_path TO "$user", public, paradedb;
 ```
 
-`pg_search` requires the `vector` extension. The ParadeDB Docker image installs both in `template1`, so every new database on it has them. A database that already has `pg_search` needs no migration: `prisma db sign` checks that it is installed and records the extension's marker.
+`pg_search` requires the `vector` extension. The ParadeDB Docker image installs both in `template1`, so every new database on it has them. On another server, run `CREATE EXTENSION vector;` in the database before `prisma db init`. Composing the pgvector extension does not install it first: extensions' migrations are applied in the order of their names, so `paradedb` runs before `pgvector`. A database that already has `pg_search` needs no migration: `prisma db sign` checks that it is installed and records the extension's marker.
 
 ## Entrypoints
 

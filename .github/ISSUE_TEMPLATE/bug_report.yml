@@ -14,7 +14,7 @@ body:
     attributes:
       label: Versions
       description: The versions of `@prisma/orm-extension-paradedb`, of the `@prisma/orm-*` packages, of the `prisma` CLI, and of ParadeDB (`SELECT extversion FROM pg_extension WHERE extname = 'pg_search'`).
-      placeholder: "e.g. @prisma/orm-extension-paradedb@0.18.0, @prisma/orm-postgres@8.0.1, prisma@8.0.1, pg_search 0.27.1"
+      placeholder: "e.g. @prisma/orm-extension-paradedb@8.0.1-ea.0, @prisma/orm-postgres@8.0.1, prisma@8.0.1, pg_search 0.27.1"
     validations:
       required: true
 

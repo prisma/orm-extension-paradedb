@@ -1,6 +1,6 @@
 import { deepStrictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applicationManifest, declarationErrors } from './check-application.mjs';
+import { applicationManifest, declarationErrors, userLine } from './check-application.mjs';
 
 describe('applicationManifest', () => {
   it("lists the facade, the facade's required peers, the tarball and the CLI", () => {
@@ -16,8 +16,8 @@ describe('applicationManifest', () => {
     });
     deepStrictEqual(manifest.dependencies, {
       '@prisma/orm-extension-paradedb': 'file:/packs/x.tgz',
-      '@prisma/orm-framework': '8.0.1',
-      '@prisma/orm-postgres': '8.0.1',
+      '@prisma/orm-framework': '^8.0.1',
+      '@prisma/orm-postgres': '^8.0.1',
       pg: '^8.22.0',
     });
     deepStrictEqual(Object.keys(manifest.devDependencies), [
@@ -38,5 +38,16 @@ describe('declarationErrors', () => {
       [other.map(({ code }) => code), unnameable.map(({ file }) => file)],
       [['TS2307'], ['prisma/plain.ts']],
     );
+  });
+});
+
+describe('userLine', () => {
+  it('pins exactly on release candidates and development builds, and writes ranges from release 8.0', () => {
+    deepStrictEqual(['8.0.0-rc.25-dev.25', '8.0.1-dev.3', '8.0.1', '8.0.1-ea.0'].map(userLine), [
+      '8.0.0-rc.25-dev.25',
+      '8.0.1-dev.3',
+      '^8.0.1',
+      '~8.0.1-ea.0',
+    ]);
   });
 });

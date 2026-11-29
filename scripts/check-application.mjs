@@ -4,7 +4,7 @@
  *
  * Usage: node scripts/check-application.mjs <directory>
  *
- * The application is written to `<directory>`, which must not exist or be empty; CI passes a folder outside the repository. Its manifest is the one ADR 329 gives an application: the database package (`@prisma/orm-postgres`), every package that names as a peer at the version this repository develops against, the packed tarball of this package, and the `prisma` CLI. pnpm installs it from the registry. Then:
+ * The application is written to `<directory>`, which must not exist or be empty; CI passes a folder outside the repository. Its manifest is the one ADR 329 gives an application: the database package (`@prisma/orm-postgres`), every package it names as a peer, the packed tarball of this package, and the `prisma` CLI, each ORM package on the line a user writes for the version this repository develops against (see `userLine`). pnpm installs it from the registry with strict peer dependencies, so a peer range of this package that the application does not satisfy fails the check. Then:
  *
  * - the lockfile has one copy of each ORM package;
  * - `prisma contract emit` emits a TypeScript contract with a `bm25` index;
@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
-import { lockfileProblems } from './check-manifests.mjs';
+import { lockfileProblems, parseVersion, takesExactPin } from './check-manifests.mjs';
 import { freshPackDirectory, packPackage } from './check-packed-package.mjs';
 import { publishedPackage, readJson, readWorkspaceYaml, repositoryRoot } from './workspace.mjs';
 
@@ -29,11 +29,19 @@ function installedManifest(packageDirectory, name) {
   return readJson(join(packageDirectory, 'node_modules', name, 'package.json'));
 }
 
+/**
+ * The line a user writes for an ORM package at `version`: the exact version on the 8.0 release candidates and on development builds, as the prisma-8 skill says; from release 8.0, a caret on a GA version and a tilde on a version below GA, as the ORM's versioning guide says.
+ */
+export function userLine(version) {
+  if (takesExactPin(version)) return version;
+  return (parseVersion(version)?.prerelease.length ?? 0) > 0 ? `~${version}` : `^${version}`;
+}
+
 export function applicationManifest({ extension, facade, tarball, installedVersion, devVersion }) {
-  const dependencies = { [FACADE]: devVersion(FACADE) };
+  const dependencies = { [FACADE]: userLine(devVersion(FACADE)) };
   for (const [name, range] of Object.entries(facade.peerDependencies ?? {})) {
     if (facade.peerDependenciesMeta?.[name]?.optional === true) continue;
-    dependencies[name] = name.startsWith('@prisma/orm-') ? devVersion(name) : range;
+    dependencies[name] = name.startsWith('@prisma/orm-') ? userLine(devVersion(name)) : range;
   }
   dependencies[extension.name] = `file:${tarball}`;
   return {
@@ -205,6 +213,7 @@ function main() {
       packages: ['.'],
       minimumReleaseAge: workspace.minimumReleaseAge,
       minimumReleaseAgeExclude: workspace.minimumReleaseAgeExclude,
+      strictPeerDependencies: true,
       overrides: cliOverrides,
     }),
   );

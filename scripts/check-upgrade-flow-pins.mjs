@@ -2,14 +2,14 @@
 /**
  * Runs the pin check that the prisma-8 skill gives an outside extension author (`references/upgrade-extension.md`, step 3 of the per-step flow), as the installed ORM packages ship it, on the published package. So CI shows that the published guidance works, and fails if the guidance stops matching this repository.
  *
- * The flow says the check is for the 8.0 release candidates only. From release 8.0 this script says so and passes; `pnpm lint:manifests` checks the ranges then.
+ * The flow gives the check for the 8.0 release candidates. It runs here whenever the exact-pin rule applies, which includes the ORM's development builds, since every package of one build names the others at that exact version too. On a release it says so and passes; `pnpm lint:manifests` checks the ranges then.
  */
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isReleaseCandidateOfEight } from './check-manifests.mjs';
+import { takesExactPin } from './check-manifests.mjs';
 import { publishedPackage, repositoryRoot } from './workspace.mjs';
 
 const SKILL_FILE = join('skills', 'prisma-8', 'references', 'upgrade-extension.md');
@@ -26,9 +26,9 @@ function main() {
   const { directory, manifest } = publishedPackage(repositoryRoot);
   const packageDirectory = join(repositoryRoot, directory);
   const to = manifest.devDependencies?.['@prisma/orm-framework'];
-  if (to === undefined || !isReleaseCandidateOfEight(to)) {
+  if (to === undefined || !takesExactPin(to)) {
     console.error(
-      `The flow's pin check is for the 8.0 release candidates, and the package develops against ${to}; nothing to run.`,
+      `The flow's pin check is for exact pins, and the package develops against the release ${to}; nothing to run.`,
     );
     return;
   }

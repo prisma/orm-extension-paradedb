@@ -4,9 +4,9 @@
  *
  * Every manifest names no `@internal/*` or `@repo/*` package (the Prisma ORM repository's private packages, which npm would be asked for), and names each `@prisma/orm-*` package at the version the published package develops against.
  *
- * The published package declares `"license": "Apache-2.0"`, a `repository` equal to the root manifest's with its own directory (npm's provenance check compares it with the repository that publishes), the optional TypeScript peer `>=5.9`, and the `prisma-orm-extension` keyword. Its `@prisma/orm-*` entries follow the prisma-8 skill's extension-upgrade flow: none under `dependencies` or `optionalDependencies`; on the 8.0 release candidates, every entry the one exact version and each peer also a development dependency; from release 8.0, each development dependency a tilde on the release it builds against and each peer a caret or a tilde that accepts it.
+ * The published package declares the root manifest's `license` and a `repository` equal to the root manifest's with its own directory (npm's provenance check compares it with the repository that publishes), the optional TypeScript peer `>=5.9`, and the `prisma-orm-extension` keyword. Its `@prisma/orm-*` entries follow the prisma-8 skill's extension-upgrade flow: none under `dependencies` or `optionalDependencies`; on a version that takes the exact-pin rule (a pre-release of 8.0.0, or an ORM development build such as `8.0.1-dev.3`), every entry the one exact version and each peer also a development dependency; on a release, each development dependency a tilde on the release it builds against and each peer a caret or a tilde that accepts it. Another workspace member names each ORM package at the development version, or at a range that accepts it.
  *
- * The install is the one npm gives: the lockfile resolves each `@prisma/orm-*` package to one version, from the registry; no override, package extension or pnpmfile changes an `@prisma/orm-*` package, except `prisma>@prisma/orm-*` overrides for the `prisma` CLI's own copy. Each of those equals the version the published package installs, is present whenever the installed CLI depends on another version, and goes once it does not. DEVELOPING.md says why they exist.
+ * The install is the one npm gives: the lockfile resolves each `@prisma/orm-*` package to one version, from the registry; no override, package extension, patch, pnpmfile or `.npmrc` registry changes an `@prisma/orm-*` package, except `prisma>@prisma/orm-*` overrides for the `prisma` CLI's own copy. Each of those equals the version the published package installs, is present whenever the installed CLI depends on another version, and goes once it does not. DEVELOPING.md says why they exist.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -22,7 +22,6 @@ import {
   workspaceManifests,
 } from './workspace.mjs';
 
-const LICENSE = 'Apache-2.0';
 const TYPESCRIPT_PEER = '>=5.9';
 const KEYWORD = 'prisma-orm-extension';
 const PRIVATE_SCOPES = ['@internal/', '@repo/'];
@@ -103,9 +102,18 @@ export function rangeAccepts(range, versionText) {
   return operator === '^' || version.minor === base.minor;
 }
 
-/** Whether `spec` names a release candidate of 8.0, where the flow's exact-pin rule applies. */
-export function isReleaseCandidateOfEight(spec) {
-  return /(^|[^\d])8\.0\.0-/.test(spec);
+/**
+ * Whether `spec` takes the exact-pin rule: a pre-release of 8.0.0 (the release candidates and their old-style development builds) or an ORM development build of any release, such as `8.0.1-dev.3`. Each package of such a build accepts the others only at that exact version.
+ */
+export function takesExactPin(spec) {
+  const version = parseVersion(spec.replace(/^[\^~]/, ''));
+  if (version === null) return /(^|[^\d])8\.0\.0-|-dev\./.test(spec);
+  const isPrereleaseOfEight =
+    version.major === 8 &&
+    version.minor === 0 &&
+    version.patch === 0 &&
+    version.prerelease.length > 0;
+  return isPrereleaseOfEight || version.prerelease.includes('dev');
 }
 
 export function privatePackageProblems(manifest) {
@@ -117,11 +125,18 @@ export function privatePackageProblems(manifest) {
     );
 }
 
+function acceptsDevelopmentVersion(spec, development) {
+  if (development === undefined) return false;
+  if (spec === development) return true;
+  const version = development.replace(/^[~^]/, '');
+  return !takesExactPin(version) && rangeAccepts(spec, version);
+}
+
 export function ormVersionProblems(manifest, developmentVersions, self) {
   const isOrm = ormPackages(self);
   return dependencyEntries(manifest)
     .filter(({ field, name }) => field !== 'peerDependencies' && isOrm(name))
-    .filter(({ name, spec }) => developmentVersions[name] !== spec)
+    .filter(({ name, spec }) => !acceptsDevelopmentVersion(spec, developmentVersions[name]))
     .map(({ field, name, spec }) =>
       developmentVersions[name] === undefined
         ? `${field} names ${name}, which the published package does not list as a development dependency`
@@ -148,14 +163,14 @@ function ormEntryProblems(manifest) {
       problems.push(`peer ${name} is not also a development dependency`);
     }
     const dev = manifest.devDependencies?.[name];
-    if (isReleaseCandidateOfEight(peer) || (dev !== undefined && isReleaseCandidateOfEight(dev))) {
+    if (takesExactPin(peer) || (dev !== undefined && takesExactPin(dev))) {
       if (parseVersion(peer) === null) {
         problems.push(
-          `peer ${name}@${peer} must be one exact version on the 8.0 release candidates: a range of release candidates can be satisfied by another one`,
+          `peer ${name}@${peer} must be one exact version on the 8.0 release candidates and on development builds: a range of them can be satisfied by another one`,
         );
       } else if (dev !== undefined && dev !== peer) {
         problems.push(
-          `peer ${name}@${peer} differs from its development dependency ${dev}; on the 8.0 release candidates both are the same exact version`,
+          `peer ${name}@${peer} differs from its development dependency ${dev}; on the 8.0 release candidates and on development builds both are the same exact version`,
         );
       }
     } else if (dev !== undefined && !rangeAccepts(peer, dev.slice(1))) {
@@ -165,7 +180,7 @@ function ormEntryProblems(manifest) {
     }
   }
   for (const [name, dev] of development) {
-    if (isReleaseCandidateOfEight(dev)) {
+    if (takesExactPin(dev)) {
       if (parseVersion(dev) === null) {
         problems.push(`development dependency ${name}@${dev} must be one exact version`);
       }
@@ -176,22 +191,22 @@ function ormEntryProblems(manifest) {
     }
   }
   const releaseCandidates = new Set(
-    [...peers, ...development]
-      .map(([, spec]) => spec)
-      .filter((spec) => isReleaseCandidateOfEight(spec)),
+    [...peers, ...development].map(([, spec]) => spec).filter((spec) => takesExactPin(spec)),
   );
   if (releaseCandidates.size > 1) {
     problems.push(
-      `the ORM packages name more than one release candidate (${[...releaseCandidates].join(', ')}); every entry moves to the same one`,
+      `the ORM packages name more than one release candidate or development build (${[...releaseCandidates].join(', ')}); every entry moves to the same one`,
     );
   }
   return problems;
 }
 
-export function publishedPackageProblems(manifest, directory, expectedRepositoryUrl) {
+export function publishedPackageProblems(manifest, directory, expectedRepositoryUrl, license) {
   const problems = [];
-  if (manifest.license !== LICENSE) {
-    problems.push(`"license" is ${JSON.stringify(manifest.license)}, expected "${LICENSE}"`);
+  if (typeof license !== 'string' || manifest.license !== license) {
+    problems.push(
+      `"license" is ${JSON.stringify(manifest.license)}, expected the root package.json's ${JSON.stringify(license)}`,
+    );
   }
   const repository = manifest.repository;
   if (
@@ -261,8 +276,29 @@ export function cliOverrideProblems(overrides, peers, cliDependencies, installed
   return problems;
 }
 
-export function installSettingProblems({ workspace, manifests, pnpmfileExists }) {
+function touchesOrmPackage(key) {
+  return key.includes(ORM_SCOPE) || /^prisma(@|$)/.test(key);
+}
+
+export function installSettingProblems({ workspace, manifests, pnpmfileExists, npmrc, lockfile }) {
   const problems = [];
+  for (const [source, patches] of [
+    ['pnpm-workspace.yaml', workspace.patchedDependencies],
+    ['pnpm-lock.yaml', lockfile?.patchedDependencies],
+  ]) {
+    for (const key of Object.keys(patches ?? {}).filter(touchesOrmPackage)) {
+      problems.push(
+        `${source}: patchedDependencies ${key} changes the code of an ORM package, which an application installs unpatched`,
+      );
+    }
+  }
+  for (const line of (npmrc ?? '').split(/\r?\n/)) {
+    if (/^\s*(@prisma:)?registry\s*=/.test(line)) {
+      problems.push(
+        `.npmrc: "${line.trim()}" can install the ORM packages from another registry than the one applications use`,
+      );
+    }
+  }
   for (const [key, value] of Object.entries(workspace.packageExtensions ?? {})) {
     if (key.includes(ORM_SCOPE) || JSON.stringify(value).includes(ORM_SCOPE)) {
       problems.push(`pnpm-workspace.yaml: packageExtensions ${key} changes an ORM package`);
@@ -339,16 +375,25 @@ export function checkWorkspace(root) {
       ...privatePackageProblems(manifest),
       ...ormVersionProblems(manifest, developmentVersions, self),
       ...(directory === extension.directory
-        ? publishedPackageProblems(manifest, directory, repositoryUrl(root))
+        ? publishedPackageProblems(
+            manifest,
+            directory,
+            repositoryUrl(root),
+            manifests[0].manifest.license,
+          )
         : []),
     ].map((problem) => `${directory}/package.json: ${problem}`),
   );
   const workspace = readWorkspaceYaml(root);
+  const lockfile = parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'));
+  const npmrcPath = join(root, '.npmrc');
   problems.push(
     ...installSettingProblems({
       workspace,
       manifests,
       pnpmfileExists: existsSync(join(root, '.pnpmfile.cjs')),
+      npmrc: existsSync(npmrcPath) ? readFileSync(npmrcPath, 'utf8') : undefined,
+      lockfile,
     }),
   );
   const packageDirectory = join(root, extension.directory);
@@ -362,7 +407,6 @@ export function checkWorkspace(root) {
       installed,
     ).map((problem) => `pnpm-workspace.yaml: ${problem}`),
   );
-  const lockfile = parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'));
   problems.push(...lockfileProblems(lockfile, self));
   problems.push(
     ...cliOverrideProblems(

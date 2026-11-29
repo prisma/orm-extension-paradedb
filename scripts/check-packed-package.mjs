@@ -6,17 +6,18 @@
  * - every `exports` target is in the tarball;
  * - every package that the shipped JavaScript and declaration files import is in `dependencies` or `peerDependencies` (an application never installs `devDependencies`), and one without types of its own has its `@types/*` package there too.
  *
- * With `--for-publish`, it also refuses what must never reach npm: an `@prisma/orm-*` entry that names a development build (`-dev.`), and any override of the `prisma` CLI's dependencies in `pnpm-workspace.yaml`, which an application installing the package would not have. The publish workflow runs it so.
+ * With `--for-publish`, it also refuses what must never reach npm: an `@prisma/orm-*` entry that names a development build (`-dev.`); any override of the `prisma` CLI's dependencies in `pnpm-workspace.yaml`, which an application installing the package would not have; and a version that does not sort above every version the registry already has for the package. The publish workflow is to run it so, once one exists.
  *
  * Run it after `pnpm build`. The tarballs go to `.pack/`, which git ignores.
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { compareVersions, parseVersion } from './check-manifests.mjs';
 import { publishedPackages, readWorkspaceYaml, repositoryRoot } from './workspace.mjs';
 
 const SHIPPED_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
@@ -96,6 +97,31 @@ function containsDeclarations(directory, depth = 0) {
   });
 }
 
+/** The version must sort above every version the registry has, so that the update tools users run offer it, and must not be published already. */
+export function versionProblems(version, registryVersions) {
+  const mine = parseVersion(version);
+  if (mine === null) return [`version ${version} is not a version`];
+  const higher = registryVersions
+    .map((published) => ({ published, parsed: parseVersion(published) }))
+    .filter(({ parsed }) => parsed !== null && compareVersions(parsed, mine) >= 0)
+    .map(({ published }) => published);
+  if (higher.length === 0) return [];
+  const highest = higher.sort((a, b) => compareVersions(parseVersion(b), parseVersion(a)))[0];
+  return [
+    `version ${version} does not sort above ${highest}, which the registry already has: no update would reach it, or it is published already`,
+  ];
+}
+
+function registryVersions(name) {
+  const result = spawnSync('pnpm', ['view', name, 'versions', '--json'], { encoding: 'utf8' });
+  if (result.status !== 0) {
+    if (/E404|Not Found/.test(result.stderr ?? '')) return [];
+    throw new Error(`pnpm view ${name} versions failed:\n${result.stderr}`);
+  }
+  const versions = JSON.parse(result.stdout);
+  return Array.isArray(versions) ? versions : [versions];
+}
+
 export function publishProblems(manifest, overrides) {
   const problems = SHIPPED_FIELDS.flatMap((field) =>
     Object.entries(manifest[field] ?? {})
@@ -148,7 +174,12 @@ function checkPackage(root, directory, packDirectory, forPublish) {
       .map((file) => [file, readFileSync(join(extracted, 'package', file), 'utf8')]),
   );
   return [
-    ...(forPublish ? publishProblems(manifest, readWorkspaceYaml(root).overrides ?? {}) : []),
+    ...(forPublish
+      ? [
+          ...publishProblems(manifest, readWorkspaceYaml(root).overrides ?? {}),
+          ...versionProblems(manifest.version, registryVersions(manifest.name)),
+        ]
+      : []),
     ...protocolLeaks(manifest),
     ...missingExportTargets(manifest, listing),
     ...undeclaredImports({

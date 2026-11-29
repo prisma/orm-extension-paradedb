@@ -8,6 +8,7 @@ import {
   privatePackageProblems,
   publishedPackageProblems,
   rangeAccepts,
+  takesExactPin,
 } from './check-manifests.mjs';
 
 const VERSION = '8.0.0-rc.25-dev.25';
@@ -28,7 +29,7 @@ function manifest(peer, development, extra = {}) {
   };
 }
 
-const problemsOf = (m) => publishedPackageProblems(m, DIRECTORY, URL);
+const problemsOf = (m) => publishedPackageProblems(m, DIRECTORY, URL, 'Apache-2.0');
 
 describe('privatePackageProblems', () => {
   it('refuses @internal and @repo packages in any dependency field', () => {
@@ -63,6 +64,28 @@ describe('ormVersionProblems', () => {
         SELF,
       ).length,
       2,
+    );
+  });
+
+  it('accepts a range that accepts the development version, as an application writes it', () => {
+    deepStrictEqual(
+      ormVersionProblems(
+        { dependencies: { '@prisma/orm-framework': '^8.0.1' } },
+        { '@prisma/orm-framework': '~8.0.1' },
+        SELF,
+      ),
+      [],
+    );
+  });
+
+  it('refuses a range while the development version takes the exact-pin rule', () => {
+    deepStrictEqual(
+      ormVersionProblems(
+        { dependencies: { '@prisma/orm-framework': `^${VERSION}` } },
+        versions,
+        SELF,
+      ).length,
+      1,
     );
   });
 
@@ -117,6 +140,16 @@ describe('publishedPackageProblems on the 8.0 release candidates', () => {
   });
 });
 
+describe('publishedPackageProblems on an ORM development build', () => {
+  it('accepts the exact build as peer and development dependency', () => {
+    deepStrictEqual(problemsOf(manifest('8.0.1-dev.3', '8.0.1-dev.3')), []);
+  });
+
+  it('refuses a range on a development build', () => {
+    deepStrictEqual(problemsOf(manifest('^8.0.1-dev.3', '~8.0.1-dev.3')).length, 3);
+  });
+});
+
 describe('publishedPackageProblems from release 8.0', () => {
   it('accepts the flow at release 8.0: a caret peer and a tilde development dependency', () => {
     deepStrictEqual(problemsOf(manifest('^8.0.1', '~8.0.1')), []);
@@ -136,6 +169,23 @@ describe('publishedPackageProblems from release 8.0', () => {
 
   it('refuses a peer that does not accept the development dependency', () => {
     deepStrictEqual(problemsOf(manifest('~8.1.0', '~8.2.0')).length, 1);
+  });
+});
+
+describe('takesExactPin', () => {
+  it('applies to pre-releases of 8.0.0 and to development builds, not to releases', () => {
+    deepStrictEqual(
+      [
+        '8.0.0-rc.25',
+        '8.0.0-rc.25-dev.25',
+        '8.0.1-dev.3',
+        '8.1.0-dev.4',
+        '8.0.1',
+        '8.0.1-ea.0',
+        '~8.0.1',
+      ].map(takesExactPin),
+      [true, true, true, true, false, false, false],
+    );
   });
 });
 
@@ -235,6 +285,25 @@ describe('cliOverrideProblems', () => {
 });
 
 describe('installSettingProblems', () => {
+  it('refuses patches of ORM packages and of the CLI, and an .npmrc registry', () => {
+    deepStrictEqual(
+      installSettingProblems({
+        workspace: {
+          patchedDependencies: {
+            '@prisma/orm-framework@8.0.1': 'patches/a.patch',
+            'arktype@2.2.10': 'patches/b.patch',
+          },
+        },
+        manifests: [],
+        pnpmfileExists: false,
+        npmrc:
+          'fetch-retries=5\n@prisma:registry=https://example.test/\nregistry=https://example.test/\n',
+        lockfile: { patchedDependencies: { 'prisma@8.0.1': { path: 'patches/c.patch' } } },
+      }).length,
+      4,
+    );
+  });
+
   it('refuses ORM package extensions, install settings in a manifest, and a pnpmfile', () => {
     deepStrictEqual(
       installSettingProblems({

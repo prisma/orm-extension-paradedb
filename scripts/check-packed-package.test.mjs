@@ -7,6 +7,7 @@ import {
   protocolLeaks,
   publishProblems,
   undeclaredImports,
+  versionProblems,
 } from './check-packed-package.mjs';
 
 describe('protocolLeaks', () => {
@@ -109,6 +110,24 @@ describe('publishProblems', () => {
     deepStrictEqual(
       publishProblems({ peerDependencies: { '@prisma/orm-framework': '^8.0.1' } }, {}),
       [],
+    );
+  });
+});
+
+describe('versionProblems', () => {
+  const published = ['0.16.0', '0.17.0', '8.0.0-rc.25', '8.0.0-rc.25-dev.29'];
+
+  it('accepts a version above every published one', () => {
+    deepStrictEqual(versionProblems('8.0.1-ea.0', published), []);
+  });
+
+  it('refuses a version below the highest, and one already published', () => {
+    deepStrictEqual(
+      [
+        versionProblems('0.18.0', published).length,
+        versionProblems('8.0.0-rc.25', published).length,
+      ],
+      [1, 1],
     );
   });
 });

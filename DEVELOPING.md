@@ -154,16 +154,23 @@ It is checked by a test in `packages/orm-extension-paradedb/test/database/journe
 
 ## Publishing
 
-[`CONTRIBUTING.md`](./CONTRIBUTING.md#making-a-release) says how a release is made. The workflow publishes with npm's trusted publishing: the job asks GitHub for an OIDC token (`id-token: write`), and npm accepts it in place of a token because the package names this repository and workflow as its trusted publisher. Nothing in the repository holds an npm token, and the workflow never sets `NODE_AUTH_TOKEN`: npm would use that and not try trusted publishing. The same identity signs the provenance statement npm shows beside each version. npm checks that the package's `repository` field names the repository that publishes, which `pnpm lint:manifests` keeps true.
+[`CONTRIBUTING.md`](./CONTRIBUTING.md#making-a-release) says how a release is made. The workflow publishes with npm's trusted publishing: the job asks GitHub for an OIDC token (`id-token: write`), and npm accepts it in place of a token because the package names this repository, workflow and environment as its trusted publisher. Nothing in the repository holds an npm token, and the workflow never sets `NODE_AUTH_TOKEN`: npm would use that and not try trusted publishing. The same identity signs the provenance statement npm shows beside each version. npm checks that the package's `repository` field names the repository that publishes, which `pnpm lint:manifests` keeps true.
 
-The publish job restores no pnpm store cache, so nothing that another run saved reaches the job that holds the publishing identity.
+The workflow keeps the identity away from code it does not need to run:
 
-### One-time setup on npm
+- Only the `publish` job has `id-token: write`, and it installs and builds nothing. It publishes the tarball that the `pack` job built, checked and uploaded, and that job has no identity.
+- The `publish` job runs in the GitHub environment `npm-publish`. Only `main` may use that environment, and the trusted publisher names it, so GitHub refuses the identity to a run from any other branch, even one whose workflow file was changed. The workflow refuses other branches too, but a branch can change its own copy of the workflow, so the environment is what enforces it.
+- Only the `release` job has `contents: write`, for the tag and the GitHub release.
+- The jobs that build or publish what reaches npm restore no caches, so nothing another run saved reaches them.
 
-An owner of the `@prisma` scope on npm does this once, on the package's **Settings** page on npmjs.com, before the first publish from here:
+### One-time setup
 
-1. Under **Trusted Publisher**, add GitHub Actions with organization `prisma`, repository `orm-extension-paradedb` and workflow filename `publish.yml`, and no environment. Keep the trusted publisher that names the Prisma ORM repository until the package's code is deleted there, then remove it.
-2. Under **Publishing access**, require two-factor authentication and disallow tokens. Trusted publishing still works, and no token, however it leaked, can publish the package.
+Someone with admin rights on the GitHub repository and owner rights on the `@prisma` scope on npm does this once, before the first publish from here. The bot account that maintains the repository has neither.
+
+1. **On GitHub,** in the repository's **Settings → Environments**, open `npm-publish` (the first run of the publish job creates it; create it if it is not there). Under **Deployment branches and tags**, choose **Selected branches and tags** and add the rule `main`. Add no secrets to it.
+2. **On npm,** on the package's **Settings** page on npmjs.com, under **Trusted Publisher**, add GitHub Actions with organization `prisma`, repository `orm-extension-paradedb`, workflow filename `publish.yml` and environment `npm-publish`.
+3. **On npm, same page,** remove the trusted publisher that names the Prisma ORM repository (`prisma/orm`). That repository no longer has the package's code and no longer publishes it, so it would only be a second identity able to publish the name.
+4. **On npm, same page,** under **Publishing access**, require two-factor authentication and disallow tokens. Trusted publishing still works, and no token, however it leaked, can publish the package.
 
 ## Code scanning
 
@@ -178,9 +185,9 @@ This repository is the reference for a Prisma ORM extension built outside the OR
 For any author outside the ORM repository:
 
 - the root tooling: `biome.jsonc` with `biome-plugins/` (no bare casts, no bare throws, the restricted imports), `tsconfig.base.json`, `.husky/` and `lint-staged.config.mjs`, `scripts/check-commit-signoff.mjs`, `.tool-versions`, `.gitattributes`, `.gitignore`;
-- `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge`, `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI and the `minimumReleaseAgeExclude` entries for the ORM packages are temporary: they exist only while this repository follows a development build. Do not copy them;
+- `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge`, `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI and the `minimumReleaseAgeExclude` entries for the ORM packages are temporary: they exist only while this repository follows a development build. Do not copy them. The nightly runs add the release-age exclusions they need themselves, so removing these does not break them;
 - `scripts/`, apart from `regen-head-migrations.mjs`, which only an extension with a contract space needs. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
-- `.github/workflows/ci.yml` apart from the `test-database` job, `publish.yml` (the package's folder is in its `paths` and its publish steps), `compat-dev.yml` apart from its database steps, the setup action and Dependabot;
+- `.github/workflows/ci.yml` apart from the `test-database` job, `publish.yml` (the package's folder is in its `paths` and its publish steps), `compat-dev.yml` apart from its database steps (its two runs and `scripts/use-orm-tag.mjs` are general), the setup action and Dependabot;
 - `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;
 - the CLI-driven test helpers: `test/support/prisma-cli.ts`, the declaration-emit test, the space-id test and the PSL round trip.
 

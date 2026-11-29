@@ -3,51 +3,68 @@
  * The publish workflow's decisions, in one place so that they are tested: whether a run releases, under which npm dist-tag, the release notes from `CHANGELOG.md`, and the GitHub release.
  *
  *   node scripts/release.mjs plan                       writes version, tag, prerelease, release and dry-run to $GITHUB_OUTPUT
+ *   node scripts/release.mjs version-changed <commit>   writes changed=true when the package's version differs from the one at <commit>
  *   node scripts/release.mjs notes <version> <file>     writes the changelog's section for the version to the file
  *   node scripts/release.mjs github-release <version> <notes file> <prerelease>
  *
  * `plan` reads its event from the environment: EVENT_NAME, DRY_RUN (the dispatch input), REF and PUSH_BEFORE (the commit `main` was on before the push).
+ *
+ * `notes` and `github-release` import nothing that needs an install, so the release job runs them without one.
  */
 
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseVersion } from './check-manifests.mjs';
-import { publishedPackage, repositoryRoot } from './workspace.mjs';
+import { registryVersions } from './registry.mjs';
+import { parseVersion } from './versions.mjs';
 
+const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = ['ea', 'preview', 'rc'];
+
+/** A refusal the workflow shows as one error annotation. */
+export class Refusal extends Error {}
 
 /** The version's maturity level: `ga` for a plain version, else its level word. Anything else, such as a development build, is never published. */
 export function levelOf(version) {
   const parsed = parseVersion(version);
-  if (parsed === null) throw new Error(`${version} is not a version`);
+  if (parsed === null) throw new Refusal(`${version} is not a version`);
   if (parsed.prerelease.length === 0) return 'ga';
   const [level, counter, ...rest] = parsed.prerelease;
   if (LEVELS.includes(level) && /^\d+$/.test(counter ?? '') && rest.length === 0) return level;
-  throw new Error(
-    `${version} is neither a plain version nor <version>-<ea|preview|rc>.<n>, so it has no level to publish under`,
+  throw new Refusal(
+    `${version} is neither a plain version nor <version>-<ea|preview|rc>.<n>, so it has no level to publish under. Set the package's version to one of those forms`,
   );
+}
+
+function gaVersions(registryVersions) {
+  return registryVersions
+    .map(parseVersion)
+    .filter((parsed) => parsed !== null && parsed.major >= 1 && parsed.prerelease.length === 0);
 }
 
 /** Whether the package has had a GA release: a plain version with a major of 1 or more. The `0.x` versions on npm were initial development, as the Prisma ORM repository's own publish rule says. */
 export function wasEverGa(registryVersions) {
-  return registryVersions.some((version) => {
-    const parsed = parseVersion(version);
-    return parsed !== null && parsed.major >= 1 && parsed.prerelease.length === 0;
-  });
+  return gaVersions(registryVersions).length > 0;
 }
 
 /**
- * The npm dist-tag, by the Prisma ORM's versioning rules (docs/oss/versioning.md): `latest` for a GA version, and for a version below GA while the package has never had a GA release; otherwise the level's own tag, so that a plain install keeps giving the last GA version.
+ * The npm dist-tag, by the Prisma ORM's versioning rules (docs/oss/versioning.md and ADR 330): `latest` for a GA version, and for a version below GA while the package has never had a GA release; otherwise the level's own tag, so that a plain install keeps giving the last GA version. Within a major, a package that has been GA never goes back below GA: users on a caret range would silently stop getting updates.
  */
 export function distTagFor(version, registryVersions) {
   const level = levelOf(version);
   if (level === 'ga' || !wasEverGa(registryVersions)) return 'latest';
+  const { major } = parseVersion(version);
+  const gaInMajor = gaVersions(registryVersions).find((parsed) => parsed.major === major);
+  if (gaInMajor !== undefined) {
+    throw new Refusal(
+      `${version} is below GA, and the package already has a GA version in major ${major}. Within a major a package never goes back below GA; publish a plain version, or this level in the next major`,
+    );
+  }
   return level;
 }
 
-/** Whether a push releases: the package's version differs from the one at the commit before the push. An unreadable earlier version counts as a change, and the registry check then refuses a version that is already published. */
+/** Whether the version differs from the earlier one. An unreadable earlier version counts as a change, and the registry check then refuses a version that is already published. */
 export function versionChanged(before, after) {
   return before === null || before !== after;
 }
@@ -65,11 +82,13 @@ export function changelogSection(changelog, version) {
   return body === '' ? null : body;
 }
 
-/** The publish workflow's plan for one run. Throws for a real publish outside `main`. */
+/** The publish workflow's plan for one run. Refuses a real publish outside `main`. */
 export function planRelease({ eventName, dryRunInput, ref, version, versionBefore, registry }) {
   const dryRun = eventName === 'workflow_dispatch' && dryRunInput !== 'false';
   if (!dryRun && ref !== 'refs/heads/main') {
-    throw new Error(`A real publish runs only from main, not ${ref}. Dispatch with dry-run on.`);
+    throw new Refusal(
+      `A real publish runs only from main, not ${ref}. Dispatch from main, or with dry-run on`,
+    );
   }
   const release = eventName === 'workflow_dispatch' || versionChanged(versionBefore, version);
   return {
@@ -81,17 +100,19 @@ export function planRelease({ eventName, dryRunInput, ref, version, versionBefor
   };
 }
 
-function registryVersions(name) {
-  const result = spawnSync('pnpm', ['view', name, 'versions', '--json'], { encoding: 'utf8' });
-  if (result.status !== 0) {
-    if (/E404|Not Found/.test(result.stderr ?? '')) return [];
-    throw new Error(`pnpm view ${name} versions failed:\n${result.stderr}`);
+/**
+ * Creates the GitHub release `v<version>` at `sha`, which also creates the tag, or brings an existing release's title, notes and pre-release flag up to date, so that re-running the release job finishes a release that failed part-way. `gh(args)` runs the GitHub CLI and returns its exit status.
+ */
+export function githubRelease(gh, { version, sha, notesFile, prerelease }) {
+  const tag = `v${version}`;
+  const common = ['--title', tag, '--notes-file', notesFile, `--prerelease=${prerelease}`];
+  if (gh(['release', 'view', tag]) === 0) {
+    return gh(['release', 'edit', tag, ...common]);
   }
-  const versions = JSON.parse(result.stdout);
-  return Array.isArray(versions) ? versions : [versions];
+  return gh(['release', 'create', tag, '--target', sha, ...common]);
 }
 
-function versionAt(commit, manifestPath) {
+function readVersionAt(commit, manifestPath) {
   if (!commit || /^0+$/.test(commit)) return null;
   const result = spawnSync('git', ['show', `${commit}:${manifestPath}`], {
     cwd: repositoryRoot,
@@ -106,14 +127,19 @@ function writeOutputs(outputs) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
 }
 
-function plan() {
-  const { directory, manifest } = publishedPackage();
+async function publishedPackage() {
+  const workspace = await import('./workspace.mjs');
+  return workspace.publishedPackage();
+}
+
+async function plan() {
+  const { directory, manifest } = await publishedPackage();
   const result = planRelease({
     eventName: process.env.EVENT_NAME,
     dryRunInput: process.env.DRY_RUN,
     ref: process.env.REF,
     version: manifest.version,
-    versionBefore: versionAt(process.env.PUSH_BEFORE, `${directory}/package.json`),
+    versionBefore: readVersionAt(process.env.PUSH_BEFORE, `${directory}/package.json`),
     registry: registryVersions(manifest.name),
   });
   writeOutputs({
@@ -125,50 +151,45 @@ function plan() {
   });
 }
 
+async function versionChangedSince(commit) {
+  const { directory, manifest } = await publishedPackage();
+  const before = readVersionAt(commit, `${directory}/package.json`);
+  writeOutputs({ changed: versionChanged(before, manifest.version), version: manifest.version });
+}
+
 function notes(version, file) {
   const body = changelogSection(
     readFileSync(join(repositoryRoot, 'CHANGELOG.md'), 'utf8'),
     version,
   );
   if (body === null) {
-    console.error(
-      `CHANGELOG.md has no section "## ${version}" with entries. Move the Unreleased entries under that heading in the pull request that raises the version.`,
+    throw new Refusal(
+      `CHANGELOG.md has no section "## ${version}" with entries. Move the Unreleased entries under that heading`,
     );
-    process.exit(1);
   }
   writeFileSync(file, `${body}\n`);
 }
 
-function githubRelease(version, notesFile, prerelease) {
-  const tag = `v${version}`;
-  const sha = process.env.GITHUB_SHA;
-  const exists = spawnSync('gh', ['release', 'view', tag], { stdio: 'ignore' }).status === 0;
-  if (exists) {
-    console.log(`Release ${tag} exists; setting its target and title only.`);
-    execFileSync('gh', ['release', 'edit', tag, '--target', sha, '--title', tag], {
-      stdio: 'inherit',
-    });
-    return;
-  }
-  execFileSync(
-    'gh',
-    [
-      'release',
-      'create',
-      tag,
-      '--target',
-      sha,
-      '--title',
-      tag,
-      '--notes-file',
-      notesFile,
-      ...(prerelease === 'true' ? ['--prerelease'] : []),
-    ],
-    { stdio: 'inherit' },
-  );
+function runGh(args) {
+  return spawnSync('gh', args, { stdio: ['ignore', 'inherit', 'inherit'] }).status ?? 1;
 }
 
-const COMMANDS = { plan, notes, 'github-release': githubRelease };
+function release(version, notesFile, prerelease) {
+  const status = githubRelease(runGh, {
+    version,
+    sha: process.env.GITHUB_SHA,
+    notesFile,
+    prerelease: prerelease === 'true',
+  });
+  if (status !== 0) throw new Error(`gh exited with ${status}`);
+}
+
+const COMMANDS = {
+  plan,
+  'version-changed': versionChangedSince,
+  notes,
+  'github-release': release,
+};
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [command, ...args] = process.argv.slice(2);
@@ -177,5 +198,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.error(`Usage: release.mjs <${Object.keys(COMMANDS).join('|')}> …`);
     process.exit(2);
   }
-  run(...args);
+  try {
+    await run(...args);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    console.log(
+      process.env.GITHUB_ACTIONS === 'true' ? `::error::${error.message}` : error.message,
+    );
+    process.exit(1);
+  }
 }

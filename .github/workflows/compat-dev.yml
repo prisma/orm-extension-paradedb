@@ -1,13 +1,23 @@
-name: Compatibility with the ORM's dev packages
+name: Compatibility with newer Prisma releases
 
-# Builds and tests this package against the newest Prisma ORM packages under the dev dist-tag,
-# which the ORM publishes from every push to its main, so that a break shows up before a release
-# carries it. A failure opens or updates one issue labelled compat-dev.
+# Nightly, two runs:
+#   - dev: the package against the newest Prisma ORM packages under the dev dist-tag, which the ORM
+#     publishes from every push to its main, so that a break shows up before a release carries it.
+#   - application: the package installed as an application installs it: the ORM's newest release
+#     (before 8.0, its newest release candidate), the newest prisma CLI, and no overrides.
+# A failure opens or updates one issue per run, labelled compat-dev or compat-application.
+# GitHub turns off a schedule after 60 days without activity in the repository; CONTRIBUTING.md says
+# how to see and undo that.
 
 on:
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
+    inputs:
+      plant-failure:
+        description: "Fail the dev run on purpose after it resolves the versions, to check that the failure is reported in an issue."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,12 +27,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Build and test against the dev packages
+  dev:
+    name: Against the dev packages
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      versions: ${{ steps.dev.outputs.versions }}
+      versions: ${{ steps.rewrite.outputs.versions }}
     env:
       PARADEDB_URL: postgres://postgres:postgres@localhost:5434/postgres
     steps:
@@ -36,10 +46,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Point every Prisma ORM package, and the prisma CLI's copy, at the dev tag
-        id: dev
-        run: node scripts/use-orm-dev.mjs
+        id: rewrite
+        run: node scripts/use-orm-tag.mjs dev
+      - name: Planted failure
+        if: ${{ inputs.plant-failure }}
+        run: |
+          echo "::error::Failing on purpose (plant-failure), to check the issue report."
+          exit 1
       - name: Install the dev packages
         run: pnpm install --no-frozen-lockfile
+      # The clean-tree check in fixtures:check then sees only what the toolchain writes.
+      - name: Keep the rewrite as a local commit
+        run: git -c user.name=compat -c user.email=compat@localhost commit --quiet --no-verify --all --message "Use the ORM's dev packages"
       - name: Build
         run: pnpm build
       - name: Type check
@@ -48,26 +66,69 @@ jobs:
         run: pnpm test
       - name: Database tests
         run: pnpm test:database
+      - name: Re-emit the contracts and head migrations, and fail on any difference
+        run: pnpm fixtures:check
+      - name: Install the packed package into a new application, emit and typecheck
+        run: pnpm check:application "$RUNNER_TEMP/application"
+      - name: Show the server's log
+        if: failure()
+        run: docker compose logs
+
+  application:
+    name: As an application installs it
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      versions: ${{ steps.rewrite.outputs.versions }}
+    env:
+      PARADEDB_URL: postgres://postgres:postgres@localhost:5434/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Start ParadeDB
+        run: docker compose up --detach --wait
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Take the ORM's newest release and the newest prisma CLI, without overrides
+        id: rewrite
+        run: node scripts/use-orm-tag.mjs latest --as-application
+      - name: Install them
+        run: pnpm install --no-frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Install the packed package into a new application, emit and typecheck
+        run: pnpm check:application "$RUNNER_TEMP/application"
+      - name: The demo's database tests
+        run: pnpm --filter paradedb-demo test:database
       - name: Show the server's log
         if: failure()
         run: docker compose logs
 
   report:
-    name: Record the failure in an issue
-    needs: test
+    name: Record failures in issues
+    needs: [dev, application]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Open or update the compat-dev issue
+        if: ${{ needs.dev.result == 'failure' }}
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ORM_VERSIONS: ${{ needs.test.outputs.versions }}
-        run: node scripts/report-compat-failure.mjs
+          ORM_VERSIONS: ${{ needs.dev.outputs.versions }}
+        run: node scripts/report-compat-failure.mjs dev
+      - name: Open or update the compat-application issue
+        if: ${{ needs.application.result == 'failure' }}
+        env:
+          ORM_VERSIONS: ${{ needs.application.outputs.versions }}
+        run: node scripts/report-compat-failure.mjs application

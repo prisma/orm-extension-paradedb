@@ -145,23 +145,50 @@ If the flow gets something wrong for this repository, fix the flow in the ORM re
 
 ## Making a release
 
-A release is a pull request that raises the package's `version`. When it merges, the `Publish` workflow (`.github/workflows/publish.yml`) publishes that version to npm, tags the commit `v<version>`, and creates a GitHub release.
+A release is a pull request that raises the package's `version`. When it merges, the `Publish` workflow (`.github/workflows/publish.yml`) publishes that version to npm, tags the commit `v<version>`, and creates a GitHub release. The first release is the one exception, described below.
 
-1. Choose the version. It takes the major and minor of the first Prisma ORM release it works with, and that release's level suffix while the package is below Generally Available: `8.0.1-ea.0` is the first, for release 8.0. A fix within a release raises the counter, as in `8.0.1-ea.1`. The [Prisma ORM's versioning page](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#version-numbers) explains the numbers.
+1. Choose the version. It takes the major and minor of the first Prisma ORM release it works with, and the package's own level suffix (`ea`, `preview` or `rc`) while the package is below Generally Available: `8.0.1-ea.0` is the first, for release 8.0. A fix within a release raises the counter, as in `8.0.1-ea.1`. The [Prisma ORM's versioning page](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#for-extension-authors) explains the numbers.
 2. In one pull request, set `version` in `packages/orm-extension-paradedb/package.json`, and in [`CHANGELOG.md`](./CHANGELOG.md) move the entries under `Unreleased` to a new heading `## <version>` below it.
-3. Merge it. The workflow runs every check from `ci.yml` on the merged commit. It refuses to publish when the changelog has no section for the version, when the version does not sort above every version npm has (so it is not published already), when an `@prisma/orm-*` entry names a development build, or while `pnpm-workspace.yaml` overrides the `prisma` CLI's dependencies.
+3. CI's `Release Checks` job runs the publish workflow's refusals on that pull request, so a missing changelog section or a tarball npm must not get shows up in review. The publish refuses when the changelog has no section for the version, when the version does not sort above every version npm has (so it is not published already), when an `@prisma/orm-*` entry names a development build, or while `pnpm-workspace.yaml` overrides the `prisma` CLI's dependencies. Each refusal is its own error annotation in the run, and says what to change.
+4. Merge it. The workflow runs every check from `ci.yml` on the merged commit, packs and checks the tarball, publishes that tarball, checks that npm shows its provenance, and then tags the commit and creates the GitHub release.
 
-The workflow picks the npm dist-tag from the version, by the ORM's rules: `latest` for a GA version, and for a version below GA while the package has never had a GA version. After that, a version below GA goes under its level's tag (`ea`, `preview` or `rc`), so that a plain install keeps giving the last GA version. The `0.x` versions on npm do not count as GA. A version below GA is marked as a pre-release on GitHub. `scripts/release.mjs` holds these decisions, and its tests show each case.
+### The first release, `8.0.1-ea.0`
 
-To check the machinery without publishing, run the workflow by hand from any branch: `gh workflow run publish.yml --ref <branch> -f dry-run=true`, or **Run workflow** on the Actions tab, where dry run is on by default. A dry run runs every check and `pnpm publish --dry-run`, and publishes, tags and releases nothing. When one of the refusals above applies, it still shows what would be published, then fails and names the refusal. Until release 8.0 every dry run fails that way, because the package is pinned to an ORM development build with CLI overrides ([`DEVELOPING.md`](./DEVELOPING.md#the-orm-packages-are-pinned-to-a-development-build)).
+`main` already holds the version `8.0.1-ea.0`, so the release-day pull request (peers `^8.0.1`, the `prisma` CLI on the same toolchain, no overrides, the changelog's `## 8.0.1-ea.0` section) does not raise it, and its merge publishes nothing. Before merging it, dispatch a dry run from its branch, which must pass. After it merges, publish by hand from `main` with dry run off:
 
-If a publish fails after the version merged, fix the cause on `main`, then run the workflow by hand from `main` with dry run off. A real publish runs only from `main`.
+```bash
+gh workflow run publish.yml --repo prisma/orm-extension-paradedb --ref main -f dry-run=false
+```
 
-Publishing uses npm's trusted publishing: npm accepts the workflow's own identity from GitHub, so the repository holds no npm token, and each version carries a provenance statement that links it to the commit and the run that built it. [`DEVELOPING.md`](./DEVELOPING.md#publishing) has the one-time setup on npm.
+Every later release raises the version and publishes on its merge.
 
-## The run against the ORM's development builds
+### The dist-tag
 
-Each night, the workflow `.github/workflows/compat-dev.yml` installs the newest `@prisma/orm-*` packages under npm's `dev` tag, which the ORM publishes from every push to its `main`, in place of the versions this repository declares, and points the `prisma` CLI's own copy of the toolchain at them too. Then it builds, typechecks, and runs the unit and database tests. When it fails, it opens an issue labelled `compat-dev`, or comments on the one already open. Find out whether the ORM broke something this package relies on, which belongs in an issue on the ORM repository, or whether this package has to change before it moves to the next ORM release. Close the issue when the run passes again. Run it by hand with `gh workflow run compat-dev.yml`.
+The workflow picks the npm dist-tag from the version, by the ORM's rules: `latest` for a GA version, and for a version below GA while the package has never had a GA version. After that, a version below GA goes under its level's tag (`ea`, `preview` or `rc`), so that a plain install keeps giving the last GA version. The `0.x` versions on npm do not count as GA. Within a major that already has a GA version, the workflow refuses a version below GA, because users on a caret range would silently stop getting updates. A version below GA is marked as a pre-release on GitHub. `scripts/release.mjs` holds these decisions, and its tests show each case.
+
+### Dry runs
+
+To check the machinery without publishing, run the workflow by hand from any branch: `gh workflow run publish.yml --ref <branch> -f dry-run=true`, or **Run workflow** on the Actions tab, where dry run is on by default. A dry run runs every check and `pnpm publish --dry-run` on the checked tarball, and publishes, tags and releases nothing. When one of the refusals above applies, it still shows what would be published, then fails with one error annotation per refusal. Until release 8.0 every dry run fails that way, because the package is pinned to an ORM development build with CLI overrides ([`DEVELOPING.md`](./DEVELOPING.md#the-orm-packages-are-pinned-to-a-development-build)).
+
+A dry run does not exercise trusted publishing, provenance, or the tag and GitHub release: npm's dry run neither asks GitHub for the identity nor signs anything. The real publish is the first to use them. The publish job therefore refuses an npm older than 11.5.1, which trusted publishing needs, and after publishing fails when npm does not show a provenance statement for the version.
+
+### When a publish fails part-way
+
+- **Before npm has the version:** fix the cause on `main`, then run the workflow by hand from `main` with dry run off.
+- **npm has the version, but the tag or GitHub release is missing:** open the failed run and use **Re-run failed jobs**. Only the `Tag and GitHub release` job runs again; it creates the release, or brings an existing one's notes and pre-release flag up to date. A new dispatch would refuse, because npm already has the version.
+
+A real publish runs only from `main`. The workflow refuses any other branch, and so does GitHub: only the publish job holds the npm publishing identity, and it runs in the `npm-publish` environment, which only `main` may use and which npm's trusted publisher names ([`DEVELOPING.md`](./DEVELOPING.md#publishing)).
+
+## The nightly runs against newer Prisma releases
+
+Each night, the workflow `.github/workflows/compat-dev.yml` makes two runs:
+
+- **Against the dev packages.** It installs the newest `@prisma/orm-*` packages under npm's `dev` tag, which the ORM publishes from every push to its `main`, in place of the versions this repository declares, and points the `prisma` CLI's own copy of the toolchain at them too. Then it builds, typechecks, runs the unit and database tests, re-emits the contracts and migrations and fails on any difference (`pnpm fixtures:check`), and installs the packed package into a new application (`pnpm check:application`). A failure opens an issue labelled `compat-dev`, or comments on the one already open. Find out whether the ORM broke something this package relies on, which belongs in an issue on the ORM repository, or whether this package has to change before it moves to the next ORM release.
+- **As an application installs it.** It installs the ORM's newest release under `latest` (before release 8.0, the newest release candidate), the newest `prisma` CLI, and no overrides, then runs `pnpm check:application` and the demo's database tests. A failure opens or updates an issue labelled `compat-application`. Before release 8.0 this run fails until a release candidate contains what the source needs, which is the sign to move onto it. From release 8.0 a failure means an ORM or CLI release broke applications that use this package.
+
+Close an issue when its run passes again. Run both by hand with `gh workflow run compat-dev.yml`; `-f plant-failure=true` fails the dev run on purpose, to check that the failure reaches an issue.
+
+GitHub turns off a scheduled workflow in a public repository after 60 days with no activity, and says so only on the Actions tab. If the repository has had no commits for about two months, open the workflow on the Actions tab and choose **Enable workflow**, or run `gh workflow enable compat-dev.yml`.
 
 ## Reporting bugs
 

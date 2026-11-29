@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   changelogSection,
   distTagFor,
+  githubRelease,
   levelOf,
   planRelease,
   versionChanged,
@@ -43,9 +44,13 @@ describe('distTagFor', () => {
     deepStrictEqual(distTagFor('8.0.1-ea.0', TODAY), 'latest');
   });
 
-  it('gives the level tag to a version below GA once the package has been GA', () => {
-    deepStrictEqual(distTagFor('8.1.0-ea.0', [...TODAY, '8.0.1']), 'ea');
-    deepStrictEqual(distTagFor('8.1.0-rc.0', [...TODAY, '8.0.1']), 'rc');
+  it('gives the level tag to a version below GA in a later major once the package has been GA', () => {
+    deepStrictEqual(distTagFor('9.0.0-ea.0', [...TODAY, '8.0.1']), 'ea');
+    deepStrictEqual(distTagFor('9.0.0-rc.0', [...TODAY, '8.0.1', '8.3.0']), 'rc');
+  });
+
+  it('refuses a version below GA in a major that already has a GA version', () => {
+    throws(() => distTagFor('8.1.0-ea.0', [...TODAY, '8.0.1']), /never goes back below GA/);
   });
 
   it('gives latest to a GA version', () => {
@@ -147,6 +152,78 @@ describe('planRelease', () => {
     throws(
       () => planRelease({ ...base, eventName: 'push', version: '8.0.1-dev.4', dryRunInput: '' }),
       /no level/,
+    );
+  });
+
+  it('does not release the release-day push, which leaves the version that main already holds', () => {
+    deepStrictEqual(planRelease({ ...base, eventName: 'push', dryRunInput: '' }), {
+      version: '8.0.1-ea.0',
+      tag: 'latest',
+      prerelease: true,
+      release: false,
+      dryRun: false,
+    });
+  });
+
+  it('releases the first publish, a dispatch from main with dry-run off', () => {
+    deepStrictEqual(
+      planRelease({ ...base, eventName: 'workflow_dispatch', dryRunInput: 'false' }),
+      { version: '8.0.1-ea.0', tag: 'latest', prerelease: true, release: true, dryRun: false },
+    );
+  });
+});
+
+describe('githubRelease', () => {
+  const release = { version: '8.0.1-ea.0', sha: 'abc', notesFile: 'notes.md', prerelease: true };
+
+  function recordingGh(viewStatus) {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args);
+      return args[1] === 'view' ? viewStatus : 0;
+    };
+    return { calls, gh };
+  }
+
+  it('creates the release, and with it the tag, at the commit when there is none', () => {
+    const { calls, gh } = recordingGh(1);
+    deepStrictEqual(githubRelease(gh, release), 0);
+    deepStrictEqual(calls, [
+      ['release', 'view', 'v8.0.1-ea.0'],
+      [
+        'release',
+        'create',
+        'v8.0.1-ea.0',
+        '--target',
+        'abc',
+        '--title',
+        'v8.0.1-ea.0',
+        '--notes-file',
+        'notes.md',
+        '--prerelease=true',
+      ],
+    ]);
+  });
+
+  it('updates the title, notes and pre-release flag of a release that exists', () => {
+    const { calls, gh } = recordingGh(0);
+    githubRelease(gh, { ...release, prerelease: false });
+    deepStrictEqual(calls[1], [
+      'release',
+      'edit',
+      'v8.0.1-ea.0',
+      '--title',
+      'v8.0.1-ea.0',
+      '--notes-file',
+      'notes.md',
+      '--prerelease=false',
+    ]);
+  });
+
+  it('returns the failing status of gh', () => {
+    deepStrictEqual(
+      githubRelease((args) => (args[1] === 'view' ? 1 : 4), release),
+      4,
     );
   });
 });

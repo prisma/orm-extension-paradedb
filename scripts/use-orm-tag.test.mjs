@@ -1,6 +1,12 @@
 import { deepStrictEqual, throws } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cliOverrides, ormPackageNames, rewriteManifest } from './use-orm-dev.mjs';
+import {
+  cliOverrides,
+  ormPackageNames,
+  releaseAgeExclusions,
+  rewriteManifest,
+  workspaceRewrite,
+} from './use-orm-tag.mjs';
 
 const SELF = '@prisma/orm-extension-paradedb';
 const DEV = '8.0.1-dev.4';
@@ -24,7 +30,7 @@ describe('ormPackageNames', () => {
 });
 
 describe('rewriteManifest', () => {
-  it('sets each ORM entry to its dev version and leaves everything else', () => {
+  it('sets each ORM entry to its new version and leaves everything else', () => {
     deepStrictEqual(
       rewriteManifest(
         {
@@ -72,5 +78,69 @@ describe('cliOverrides', () => {
 
   it('refuses a CLI dependency the workspace does not install', () => {
     throws(() => cliOverrides({}, ['@prisma/orm-family-sql'], versions), /no workspace manifest/);
+  });
+});
+
+describe('releaseAgeExclusions', () => {
+  it('adds each name once', () => {
+    deepStrictEqual(
+      releaseAgeExclusions(
+        ['prisma', '@prisma/orm-framework'],
+        ['@prisma/orm-framework', '@prisma/orm-toolchain'],
+      ),
+      ['@prisma/orm-framework', '@prisma/orm-toolchain', 'prisma'],
+    );
+  });
+});
+
+describe('workspaceRewrite', () => {
+  const workspace = {
+    catalog: { prisma: '8.0.0-rc.36', '@prisma/cli-engine': '0.10.4', vitest: '5.0.0' },
+    overrides: { 'prisma>@prisma/orm-toolchain': '8.0.0-rc.25-dev.25', 'other>x': '1.0.0' },
+  };
+  const cli = {
+    version: '8.0.0-rc.40',
+    dependencies: {
+      '@prisma/orm-toolchain': '8.0.0-rc.30',
+      '@prisma/orm-framework': '8.0.0-rc.30',
+      '@prisma/cli-engine': '0.11.0',
+      execa: '^9.0.0',
+    },
+  };
+
+  it('for the dev builds, overrides the CLI copy and excludes the rewritten packages from the release age, even with no exclusions left', () => {
+    deepStrictEqual(
+      workspaceRewrite({
+        workspace,
+        versions: { '@prisma/orm-framework': DEV, '@prisma/orm-toolchain': DEV },
+        cli,
+        asApplication: false,
+      }),
+      {
+        catalog: workspace.catalog,
+        overrides: {
+          'other>x': '1.0.0',
+          'prisma>@prisma/orm-framework': DEV,
+          'prisma>@prisma/orm-toolchain': DEV,
+        },
+        minimumReleaseAgeExclude: ['@prisma/orm-framework', '@prisma/orm-toolchain'],
+      },
+    );
+  });
+
+  it('as an application, takes the newest CLI and its engine, and drops the CLI overrides', () => {
+    deepStrictEqual(
+      workspaceRewrite({
+        workspace: { ...workspace, minimumReleaseAgeExclude: ['@prisma/orm-framework'] },
+        versions: { '@prisma/orm-framework': '8.0.0-rc.30' },
+        cli,
+        asApplication: true,
+      }),
+      {
+        catalog: { prisma: '8.0.0-rc.40', '@prisma/cli-engine': '0.11.0', vitest: '5.0.0' },
+        overrides: { 'other>x': '1.0.0' },
+        minimumReleaseAgeExclude: ['@prisma/cli-engine', '@prisma/orm-framework', 'prisma'],
+      },
+    );
   });
 });

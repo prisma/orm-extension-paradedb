@@ -170,11 +170,42 @@ jobs:
       - name: Install the packed package into a new application, emit and typecheck
         run: pnpm check:application "$RUNNER_TEMP/application"
 
+  # A pull request that raises the version is a release: the publish workflow's refusals run here
+  # too, so that they are caught at review and not after the merge.
+  release:
+    name: Release Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Does this pull request change the package's version?
+        id: version
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/release.mjs version-changed "$BASE"
+      - name: Build
+        if: ${{ steps.version.outputs.changed == 'true' }}
+        run: pnpm build
+      - name: Release notes from CHANGELOG.md
+        if: ${{ steps.version.outputs.changed == 'true' }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/release.mjs notes "$VERSION" "$RUNNER_TEMP/release-notes.md"
+      - name: Check the tarball for publishing
+        if: ${{ steps.version.outputs.changed == 'true' }}
+        run: pnpm check:publish-deps --for-publish
+
   # The one check branch protection requires: it fails when any job above failed, was cancelled or was skipped.
   ci:
     name: CI
     if: ${{ always() }}
-    needs: [build, typecheck, lint, test, test-database, fixtures, package, application]
+    needs: [build, typecheck, lint, test, test-database, fixtures, package, application, release]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to pass

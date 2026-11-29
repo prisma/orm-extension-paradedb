@@ -1,6 +1,7 @@
 import { deepStrictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  annotated,
   importedPackages,
   missingExportTargets,
   packageNameOf,
@@ -128,6 +129,15 @@ describe('versionProblems', () => {
         versionProblems('8.0.0-rc.25', published).length,
       ],
       [1, 1],
+    );
+  });
+});
+
+describe('annotated', () => {
+  it('makes a problem an error annotation under GitHub Actions only', () => {
+    deepStrictEqual(
+      [annotated('a problem', true), annotated('a problem', false)],
+      ['::error::a problem', 'a problem'],
     );
   });
 });

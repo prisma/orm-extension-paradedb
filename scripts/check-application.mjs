@@ -19,8 +19,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
-import { lockfileProblems, parseVersion, takesExactPin } from './check-manifests.mjs';
+import { lockfileProblems, takesExactPin } from './check-manifests.mjs';
 import { freshPackDirectory, packPackage } from './check-packed-package.mjs';
+import { parseVersion } from './versions.mjs';
 import { publishedPackage, readJson, readWorkspaceYaml, repositoryRoot } from './workspace.mjs';
 
 const FACADE = '@prisma/orm-postgres';

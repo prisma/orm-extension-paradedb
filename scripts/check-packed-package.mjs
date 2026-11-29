@@ -11,13 +11,14 @@
  * Run it after `pnpm build`. The tarballs go to `.pack/`, which git ignores.
  */
 
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { compareVersions, parseVersion } from './check-manifests.mjs';
+import { registryVersions } from './registry.mjs';
+import { compareVersions, parseVersion } from './versions.mjs';
 import { publishedPackages, readWorkspaceYaml, repositoryRoot } from './workspace.mjs';
 
 const SHIPPED_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
@@ -108,18 +109,8 @@ export function versionProblems(version, registryVersions) {
   if (higher.length === 0) return [];
   const highest = higher.sort((a, b) => compareVersions(parseVersion(b), parseVersion(a)))[0];
   return [
-    `version ${version} does not sort above ${highest}, which the registry already has: no update would reach it, or it is published already`,
+    `version ${version} does not sort above ${highest}, which the registry already has: no update would reach it, or it is published already. Raise the version in the package's package.json above ${highest}`,
   ];
-}
-
-function registryVersions(name) {
-  const result = spawnSync('pnpm', ['view', name, 'versions', '--json'], { encoding: 'utf8' });
-  if (result.status !== 0) {
-    if (/E404|Not Found/.test(result.stderr ?? '')) return [];
-    throw new Error(`pnpm view ${name} versions failed:\n${result.stderr}`);
-  }
-  const versions = JSON.parse(result.stdout);
-  return Array.isArray(versions) ? versions : [versions];
 }
 
 export function publishProblems(manifest, overrides) {
@@ -128,13 +119,13 @@ export function publishProblems(manifest, overrides) {
       .filter(([name, spec]) => name.startsWith('@prisma/orm-') && spec.includes('-dev.'))
       .map(
         ([name, spec]) =>
-          `${field} ${name}@${spec} names a development build, which is never published`,
+          `${field} ${name}@${spec} names a development build, which is never published. Move every @prisma/orm-* entry to a release with the upgrade flow (CONTRIBUTING.md, "Upgrading to a new Prisma ORM release")`,
       ),
   );
   for (const key of Object.keys(overrides)) {
     if (key.startsWith('prisma>')) {
       problems.push(
-        `pnpm-workspace.yaml overrides ${key}: the package was built and tested with a CLI that an application does not get; publish only once no override is needed`,
+        `pnpm-workspace.yaml overrides ${key}: the package was built and tested with a CLI that an application does not get. Move the catalog's prisma to a release that depends on the same toolchain, and delete the override`,
       );
     }
   }
@@ -200,6 +191,16 @@ export function freshPackDirectory(root) {
   return packDirectory;
 }
 
+/** Under GitHub Actions, each problem is its own error annotation in the run's summary. Workflow commands are read from standard output. */
+export function annotated(problem, githubActions = process.env.GITHUB_ACTIONS === 'true') {
+  return githubActions ? `::error::${problem}` : problem;
+}
+
+function report(problem) {
+  if (process.env.GITHUB_ACTIONS === 'true') console.log(annotated(problem));
+  else console.error(problem);
+}
+
 function main() {
   const root = repositoryRoot;
   const forPublish = process.argv.includes('--for-publish');
@@ -208,7 +209,7 @@ function main() {
   const problems = directories.flatMap((directory) =>
     checkPackage(root, directory, packDirectory, forPublish),
   );
-  for (const problem of problems) console.error(problem);
+  for (const problem of problems) report(problem);
   if (problems.length > 0) {
     console.error(`\n${problems.length} problem(s) in the packed tarballs`);
     process.exit(1);

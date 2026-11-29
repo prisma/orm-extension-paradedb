@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Records a failed run against the Prisma ORM's `dev` packages in one open issue labelled `compat-dev`: it comments on the oldest open one, or opens one when there is none. Fixing the break and closing the issue is a maintainer's job.
+ * Records a failed nightly compatibility run in one open issue per kind of run: it comments on the oldest open issue with the run's label, or opens one when there is none. Fixing the break and closing the issue is a maintainer's job.
+ *
+ *   node scripts/report-compat-failure.mjs <dev|application>
  *
  * Reads RUN_URL and ORM_VERSIONS from the environment, and uses `gh` with the workflow's token.
  */
@@ -8,8 +10,27 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const LABEL = 'compat-dev';
-export const TITLE = 'The newest Prisma ORM packages under the dev tag break this package';
+export const RUNS = {
+  dev: {
+    label: 'compat-dev',
+    color: 'B60205',
+    description: "A run against the Prisma ORM's dev packages failed",
+    title: 'The newest Prisma ORM packages under the dev tag break this package',
+    summary: "The nightly run against the Prisma ORM's `dev` packages failed",
+    advice:
+      "Either the ORM's `main` broke something this package relies on, which belongs in an issue on [prisma/orm](https://github.com/prisma/orm/issues), or this package must change before it moves to the next ORM release.",
+  },
+  application: {
+    label: 'compat-application',
+    color: 'D93F0B',
+    description: 'A run of the package as an application installs it failed',
+    title: 'The package fails as an application installs it, with the newest Prisma release',
+    summary:
+      'The nightly run that installs the package as an application does (the newest Prisma ORM release, the newest `prisma` CLI, no overrides) failed',
+    advice:
+      'Before release 8.0 this fails until a release candidate contains what the source needs: then move onto it with the upgrade flow. From release 8.0, a Prisma release or a `prisma` CLI release broke applications that use this package. Find out which, and report a break of a GA promise on [prisma/orm](https://github.com/prisma/orm/issues).',
+  },
+};
 
 /** Comment on the oldest open issue, or open one. */
 export function issueAction(openIssues) {
@@ -18,50 +39,59 @@ export function issueAction(openIssues) {
   return { kind: 'comment', number: oldest.number };
 }
 
-export function failureReport({ runUrl, ormVersions }) {
+export function failureReport(run, { runUrl, ormVersions }) {
   const versions = ormVersions.trim() === '' ? ['(not resolved)'] : ormVersions.trim().split(/\s+/);
   return [
-    `The nightly run against the Prisma ORM's \`dev\` packages failed: ${runUrl}`,
+    `${run.summary}: ${runUrl}`,
     '',
     'It installed:',
     '',
     ...versions.map((version) => `- \`${version}\``),
     '',
-    "Either the ORM's `main` broke something this package relies on, which belongs in an issue on [prisma/orm](https://github.com/prisma/orm/issues), or this package must change before it moves to the next ORM release. Close this issue once the run passes again.",
+    run.advice,
+    '',
+    'Close this issue once the run passes again.',
   ].join('\n');
 }
 
-function gh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-}
-
-function main() {
-  const body = failureReport({
-    runUrl: process.env.RUN_URL ?? '(unknown run)',
-    ormVersions: process.env.ORM_VERSIONS ?? '',
-  });
+/** Ensures the label, then comments or opens the issue. `gh(args)` runs the GitHub CLI and returns its standard output. */
+export function reportFailure(gh, run, { runUrl, ormVersions }) {
+  const body = failureReport(run, { runUrl, ormVersions });
   gh([
     'label',
     'create',
-    LABEL,
+    run.label,
     '--force',
     '--color',
-    'B60205',
+    run.color,
     '--description',
-    "A run against the Prisma ORM's dev packages failed",
+    run.description,
   ]);
   const open = JSON.parse(
-    gh(['issue', 'list', '--label', LABEL, '--state', 'open', '--json', 'number']),
+    gh(['issue', 'list', '--label', run.label, '--state', 'open', '--json', 'number']),
   );
   const action = issueAction(open);
   if (action.kind === 'comment') {
     gh(['issue', 'comment', String(action.number), '--body', body]);
-    console.log(`Commented on issue #${action.number}`);
-  } else {
-    console.log(gh(['issue', 'create', '--title', TITLE, '--label', LABEL, '--body', body]));
+    return `Commented on issue #${action.number}`;
   }
+  return gh(['issue', 'create', '--title', run.title, '--label', run.label, '--body', body]);
+}
+
+function runGh(args) {
+  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main();
+  const run = RUNS[process.argv[2]];
+  if (run === undefined) {
+    console.error(`Usage: report-compat-failure.mjs <${Object.keys(RUNS).join('|')}>`);
+    process.exit(2);
+  }
+  console.log(
+    reportFailure(runGh, run, {
+      runUrl: process.env.RUN_URL ?? '(unknown run)',
+      ormVersions: process.env.ORM_VERSIONS ?? '',
+    }),
+  );
 }

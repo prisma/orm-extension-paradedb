@@ -33,6 +33,9 @@ export const PARADEDB_SEARCH_PATH_MIGRATION_NAME =
 export const PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME =
   '20261106T1401_install_pg_search_on_search_path' as const;
 
+export const PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME =
+  '20261129T0117_install_pg_search_from_first_head' as const;
+
 /**
  * `paradedb:*` invariantIds emitted by the baseline migration. Each id,
  * once published, is immutable: downstream consumers reference them by

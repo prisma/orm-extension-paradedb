@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   PARADEDB_BASELINE_MIGRATION_NAME,
+  PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
   PARADEDB_SEARCH_PATH_MIGRATION_NAME,
   PARADEDB_SPACE_ID,
   PARADEDB_UPGRADE_MIGRATION_NAME,
@@ -187,7 +188,9 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
             init.exitCode === 0 ? await prismaResult(project, ['db', 'verify', '--strict']) : init;
 
           expect(refusal.exitCode).not.toBe(0);
-          expect(`${refusal.stdout}${refusal.stderr}`).toContain('"paradedb"');
+          expect(`${refusal.stdout}${refusal.stderr}`).toContain(
+            'is installed in schema "paradedb", which is not on the search path',
+          );
         },
         { paradeDbOnSearchPath: false },
       );
@@ -220,8 +223,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
 
         expect(await marker(project)).toEqual([{ hash: headHash, invariants: [oldHeadInvariant] }]);
         expect(await appliedMigrations(project)).toEqual([
-          PARADEDB_UPGRADE_MIGRATION_NAME,
-          PARADEDB_SEARCH_PATH_MIGRATION_NAME,
+          PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
         ]);
         await prisma(project, ['db', 'verify', '--strict']);
       });
@@ -230,19 +232,20 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
   );
 
   it(
-    'cannot move a database on the old head that lacks pg_search, because the published upgrade migration creates it in schema public; once this fails, DEVELOPING.md\'s "Known problems" entry is fixed',
+    'moves a database on the old head that lacks pg_search to the head, installing it in schema paradedb',
     async () => {
       await withProject(async (project) => {
         await signOnOldHead(project);
         await query(project, 'DROP EXTENSION pg_search');
 
-        const migrate = await prismaResult(project, ['db', 'migrate']);
+        await prisma(project, ['db', 'migrate']);
 
-        expect(migrate.exitCode).not.toBe(0);
-        expect(`${migrate.stdout}${migrate.stderr}`).toContain(
-          'extension "pg_search" must be installed in schema "paradedb"',
-        );
-        expect((await marker(project))[0]?.hash).toBe(oldHead.to);
+        expect(await extensionSchemas(project)).toMatchObject({ pg_search: 'paradedb' });
+        expect(await appliedMigrations(project)).toEqual([
+          PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
+        ]);
+        expect(await marker(project)).toEqual([{ hash: headHash, invariants: [oldHeadInvariant] }]);
+        await prisma(project, ['db', 'verify', '--strict']);
       });
     },
     JOURNEY_TIMEOUT,

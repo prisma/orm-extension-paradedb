@@ -61,10 +61,17 @@ import searchPathInstallMetadata from '../../migrations/20261106T1401_install_pg
 import searchPathInstallOps from '../../migrations/20261106T1401_install_pg_search_on_search_path/ops.json' with {
   type: 'json',
 };
+import firstHeadInstallMetadata from '../../migrations/20261129T0117_install_pg_search_from_first_head/migration.json' with {
+  type: 'json',
+};
+import firstHeadInstallOps from '../../migrations/20261129T0117_install_pg_search_from_first_head/ops.json' with {
+  type: 'json',
+};
 import headRef from '../../migrations/refs/head.json' with { type: 'json' };
 import contractJson from '../contract.json' with { type: 'json' };
 import {
   PARADEDB_BASELINE_MIGRATION_NAME,
+  PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
   PARADEDB_INSTALL_MIGRATION_NAME,
   PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
   PARADEDB_SEARCH_PATH_MIGRATION_NAME,
@@ -89,6 +96,11 @@ const paradedbContractSpace = contractSpaceFromJson<Contract<SqlStorage>>({
       dirName: PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
       metadata: searchPathInstallMetadata,
       ops: searchPathInstallOps,
+    },
+    {
+      dirName: PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
+      metadata: firstHeadInstallMetadata,
+      ops: firstHeadInstallOps,
     },
   ],
   headRef,

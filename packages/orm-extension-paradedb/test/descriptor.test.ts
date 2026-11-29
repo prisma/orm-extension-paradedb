@@ -10,8 +10,12 @@ import { describe, expect, it } from 'vitest';
 import searchPathInstallOps from '../migrations/20261106T1401_install_pg_search_on_search_path/ops.json' with {
   type: 'json',
 };
+import firstHeadInstallOps from '../migrations/20261129T0117_install_pg_search_from_first_head/ops.json' with {
+  type: 'json',
+};
 import {
   PARADEDB_BASELINE_MIGRATION_NAME,
+  PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
   PARADEDB_INSTALL_MIGRATION_NAME,
   PARADEDB_INVARIANTS,
   PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
@@ -97,6 +101,20 @@ describe('paradedb extension descriptor', () => {
     ).toEqual([PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME]);
   });
 
+  it('takes a database on the first head to the head in one migration that names no schema for the extension', () => {
+    const graph = reconstructGraph(space.migrations.map((m) => ({ ...m, dirPath: m.dirName })));
+    const firstHead = migration(PARADEDB_BASELINE_MIGRATION_NAME).metadata.to;
+    const outcome = findPathWithDecision(graph, firstHead, headHash, {
+      required: new Set(space.headRef.invariants),
+    });
+    expect(
+      outcome.kind === 'ok' ? outcome.decision.selectedPath.map((edge) => edge.dirName) : outcome,
+    ).toEqual([PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME]);
+    expect(firstHeadInstallOps.map((op) => [op.id, op.execute.map((step) => step.sql)])).toEqual([
+      ['extension.pg_search', ['CREATE EXTENSION IF NOT EXISTS "pg_search"']],
+    ]);
+  });
+
   it('points the head ref at the contract and requires no invariant', () => {
     expect(space.headRef).toEqual({ hash: headHash, invariants: [] });
   });
@@ -104,7 +122,7 @@ describe('paradedb extension descriptor', () => {
   it("records each migration's hash of its contents", () => {
     const hashes = (hash: (m: (typeof space.migrations)[number]) => string) =>
       Object.fromEntries(space.migrations.map((m) => [m.dirName, hash(m)]));
-    expect(space.migrations).toHaveLength(5);
+    expect(space.migrations).toHaveLength(6);
     expect(hashes((m) => computeMigrationHash(m.metadata, m.ops))).toEqual(
       hashes((m) => m.metadata.migrationHash),
     );

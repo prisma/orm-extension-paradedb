@@ -160,6 +160,13 @@ A release is a pull request that raises the package's `version`. When it merges,
 gh workflow run publish.yml --repo prisma/orm-extension-paradedb --ref main -f dry-run=false
 ```
 
+Then retire what the Prisma ORM repository published under this name. Mark its release candidates as deprecated, and remove its `dev` dist-tag, which points at an old development build:
+
+```bash
+npm deprecate "@prisma/orm-extension-paradedb@>=8.0.0-rc.0 <8.0.0" "This release candidate is no longer maintained. The ParadeDB extension is now published from https://github.com/prisma/orm-extension-paradedb; see its release notes for what to install."
+npm dist-tag rm @prisma/orm-extension-paradedb dev
+```
+
 Every later release raises the version and publishes on its merge.
 
 ### The dist-tag

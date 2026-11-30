@@ -12,9 +12,11 @@ on:
 permissions:
   contents: read
 
-# Called from the publish workflow, github.workflow is that workflow's name, so its group differs from CI's own.
+# A pull request's newer run cancels its older one. Every other run has a group of its own, so a dry run
+# started by hand never cancels the checks of a publish of the same commit. Called from the publish
+# workflow, github.workflow is that workflow's name, so its group differs from CI's own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:

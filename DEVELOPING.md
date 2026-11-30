@@ -54,8 +54,7 @@ The package's `src/` folder, without the generated `contract.d.ts`, which is not
 The contract build, the migrations, the tests and the demo also import:
 
 <!-- entrypoints:development -->
-- `@prisma/orm-family-sql/contract-psl/provider`
-- `@prisma/orm-family-sql/contract/canonicalization-hooks`
+- `@prisma/orm-family-sql/contract/normal-form`
 - `@prisma/orm-family-sql/operations`
 - `@prisma/orm-family-sql/orm-client`
 - `@prisma/orm-framework/utils/defined`
@@ -67,8 +66,6 @@ The contract build, the migrations, the tests and the demo also import:
 - `@prisma/orm-postgres/runtime`
 - `@prisma/orm-postgres/static`
 - `@prisma/orm-target-postgres/target/migration`
-- `@prisma/orm-target-postgres/target/pack`
-- `@prisma/orm-target-postgres/target/types`
 - `@prisma/orm-toolchain/migration-tools/constants`
 - `@prisma/orm-toolchain/migration-tools/hash`
 - `@prisma/orm-toolchain/migration-tools/migration-graph`
@@ -113,21 +110,13 @@ What we found here is a case that check would not catch. When the workspace's OR
 
 Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
 
-### A Prisma schema contract cannot use the `bm25` index type through the config
+### Declaration emit of a contract with a `bm25` index fails when pnpm installed the ORM packages
 
-An application whose contract is a `.prisma` file, configured with `defineConfig` from `@prisma/orm-postgres/config`, gets `CONTRACT.VALIDATION_FAILED` for `@@index(..., type: "bm25", ...)`: "uses unregistered index type". ADR 210 shows that form of the index as supported, and `prisma contract print` writes it for the demo's TypeScript contract, so print's promise that emitting its output gives the same contract does not hold either.
+An application that exports a contract written with `defineContract`, lists this package's pack under `extensions`, and builds with `declaration: true` gets `TS2742` under pnpm's default layout: "cannot be named without a reference to `.pnpm/@prisma+orm-family-sql@…/node_modules/@prisma/orm-family-sql/contract/index-types`". The pack's type names `IndexTypeBuilder` from that module, because the pack registers the `bm25` index type. The application lists `@prisma/orm-family-sql`, as ADR 329 says, but imports only its database package and this package, so TypeScript reaches the module only through `.pnpm`. A contract without this package now emits declarations: the ORM fixed that case by re-exporting, from `@prisma/orm-postgres/contract-builder`, every type a contract's inferred type names. That fix does not include `IndexTypeBuilder`, and its test covers the PostgreSQL extensions, none of which registers an index type, so every extension that does hits this.
 
-The control descriptor does carry the index type (`src/exports/control.ts` spreads the pack's metadata, which holds `indexTypes`). It is lost on the way: the CLI gives a Prisma schema source only the configured extensions' ids, the PSL interpreter turns an id into a pack reference with no index types unless it is handed the real pack, and the facade's `defineConfig` calls the PSL provider without passing its `extensions` as `composedExtensionPackRefs`. The MySQL and SQLite facades do the same. The fix belongs in each SQL facade's `defineConfig`, in the ORM repository.
+The fix belongs in the ORM: re-export `IndexTypeBuilder` from each SQL database package's `contract-builder`, and add an extension that registers an index type to its declaration-emit test. This package could re-export the type from `/pack` itself, as it does for the types its query operations name, but then every extension with an index type would need to know to do the same.
 
-Workaround: the demo's round-trip test builds the contract entry with `prismaContract` from `@prisma/orm-family-sql/contract-psl/provider`, which takes `composedExtensionPackRefs`; that pulls in three entrypoints an application should not need. `examples/paradedb-demo/test/psl-round-trip.test.ts` also asserts the facade still refuses the index; when it stops refusing, switch the round trip to the facade and remove this entry.
-
-### Declaration emit of an exported contract fails when pnpm installed the ORM packages
-
-An application that exports a contract written with `defineContract` and builds with `declaration: true` gets `TS2742` ("cannot be named without a reference to `.pnpm/...`") under pnpm's default layout, even for a contract that uses no extension. The inferred type names modules such as `@prisma/orm-framework/contract/types`, `@prisma/orm-target-postgres/target/codec-types` and `temporal-spec`. TypeScript writes a reference only through a `node_modules` path the program resolved through, and an application, shaped as ADR 329 describes, lists the platform packages but imports only its facade, so TypeScript reaches them only through `.pnpm`. Importing those modules directly in the application's file removes their errors, which confirms the mechanism. `temporal-spec` is not one of the application's dependencies at all. The ORM repository's own declaration-emit test does not see this, because there the packages are workspace links. It affects every library, shared database package of a monorepo and project-references build that exports an inferred contract.
-
-The fix belongs in the ORM: run its declaration-emit test against packed tarballs installed with pnpm into an application shaped as ADR 329 describes, and make the types an inferred contract names reachable through the facade's entrypoints.
-
-Here: `scripts/check-application.mjs` (CI job `Application`) installs this package into such an application and asserts declaration emit still fails only with `TS2742`, for a contract with this package and one without. When it fails because the gap is closed, require that declaration emit passes there, and remove this entry. `test/declaration-emit.test.ts` resolves the ORM packages through this package's links (`preserveSymlinks`), where declaration emit passes, and requires no error for each contract that uses this package.
+Here: `scripts/check-application.mjs` (CI job `Application`, and the nightly runs) installs this package into such an application and requires declaration emit to pass for a contract without this package, and to fail for the contract with a `bm25` index only with `TS2742` on that module. When it fails because the gap is closed, require that declaration emit passes for both, and remove this entry. `test/declaration-emit.test.ts` resolves the ORM packages through this package's links (`preserveSymlinks`), where declaration emit passes, and requires no error for each contract that uses this package.
 
 ### A pack cannot say that its extension requires another
 
@@ -139,7 +128,7 @@ The ORM repository checks every extension it ships against rules a pack author d
 
 ### The ORM packages are pinned to a development build
 
-The source moved here from the ORM repository's `main` branch, which is ahead of the newest release candidate, `8.0.0-rc.25`. It imports `postgres15` and `postgresDriver` from `@prisma/orm-postgres/config`, which that release does not export, and its contract and migration files are in the newer file format, which that release's toolchain does not write. So the packages are pinned to `8.0.0-rc.25-dev.25`, the build of `main` published under the `dev` tag.
+The source moved here from the ORM repository's `main` branch, which is ahead of the newest release candidate, `8.0.0-rc.25`. It imports `postgres15` and `postgresDriver` from `@prisma/orm-postgres/config`, which that release does not export, and its contract and migration files are in the newer file format, which that release's toolchain does not write. Its contract, migrations and head ref also carry the hashes that `main` computes since prisma/orm#31203, which no release candidate reads. So the packages are pinned to a build of `main` published under the `dev` tag, today `8.0.1-dev.15`.
 
 The way off it:
 

@@ -1,4 +1,4 @@
-import { sqlContractCanonicalizationHooks } from '@prisma/orm-family-sql/contract/canonicalization-hooks';
+import { normalizeSqlStorage } from '@prisma/orm-family-sql/contract/normal-form';
 import { EMPTY_CONTRACT_HASH } from '@prisma/orm-toolchain/migration-tools/constants';
 import { computeMigrationHash } from '@prisma/orm-toolchain/migration-tools/hash';
 import {
@@ -134,7 +134,7 @@ describe('paradedb extension descriptor', () => {
         extensionId: PARADEDB_SPACE_ID,
         contractJson: space.contractJson,
         headRefHash: space.headRef.hash,
-        ...sqlContractCanonicalizationHooks,
+        normalizeStorage: normalizeSqlStorage,
       }),
     ).not.toThrow();
   });

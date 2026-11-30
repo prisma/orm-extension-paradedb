@@ -43,5 +43,5 @@ minimumReleaseAgeExclude:
 trustPolicy: no-downgrade
 
 overrides:
-  prisma>@prisma/orm-framework: 8.0.0-rc.25-dev.25
-  prisma>@prisma/orm-toolchain: 8.0.0-rc.25-dev.25
+  prisma>@prisma/orm-framework: 8.0.1-dev.15
+  prisma>@prisma/orm-toolchain: 8.0.1-dev.15

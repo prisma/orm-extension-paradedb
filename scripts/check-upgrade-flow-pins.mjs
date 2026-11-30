@@ -18,7 +18,9 @@ const SKILL_CARRIERS = ['@prisma/orm-postgres', '@prisma/orm-framework', '@prism
 export function pinCheckScript(markdown) {
   const step = markdown.indexOf('**Check pins.**');
   if (step === -1) return null;
-  const match = /```bash\n\s*node -e '([^']+)' <to>\n\s*```/.exec(markdown.slice(step));
+  const match = /```bash\n\s*node -e '([^']+)' <to>(?: \[[^\]\n]*\])?\n\s*```/.exec(
+    markdown.slice(step),
+  );
   return match === null ? null : match[1];
 }
 

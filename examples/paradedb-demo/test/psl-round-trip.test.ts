@@ -63,12 +63,4 @@ describe("the demo's contract, with a bm25 index", () => {
       );
     });
   }, 60_000);
-
-  it("is still refused as PSL through the facade's defineConfig, the gap DEVELOPING.md records; once this fails, use the facade in test/fixtures/round-trip and remove the gap's entry", async () => {
-    await withPrintedContract(async (directory) => {
-      const emit = await emitWith(directory, 'facade');
-      expect(emit.exitCode).not.toBe(0);
-      expect(emit.output).toContain('uses unregistered index type "bm25"');
-    });
-  }, 60_000);
 });

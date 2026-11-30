@@ -89,7 +89,7 @@ async function extensionSchemas(project: Project): Promise<Record<string, string
 async function appliedMigrations(project: Project): Promise<readonly string[]> {
   const result = await query(
     project,
-    'SELECT migration_name FROM prisma_contract.ledger WHERE space = $1 ORDER BY id',
+    'SELECT migration_name FROM prisma.ledger WHERE space = $1 ORDER BY id',
     [PARADEDB_SPACE_ID],
   );
   return result.rows.map((row) => row.migration_name);
@@ -98,7 +98,7 @@ async function appliedMigrations(project: Project): Promise<readonly string[]> {
 async function marker(project: Project) {
   const result = await query(
     project,
-    'SELECT core_hash, invariants FROM prisma_contract.marker WHERE space = $1',
+    'SELECT core_hash, invariants FROM prisma.signatures WHERE space = $1',
     [PARADEDB_SPACE_ID],
   );
   return result.rows.map((row) => ({ hash: row.core_hash, invariants: row.invariants }));
@@ -117,7 +117,7 @@ async function signOnOldHead(project: Project): Promise<void> {
   await prisma(project, ['db', 'sign']);
   await query(
     project,
-    'UPDATE prisma_contract.marker SET core_hash = $1, invariants = $2::text[] WHERE space = $3',
+    'UPDATE prisma.signatures SET core_hash = $1, invariants = $2::text[] WHERE space = $3',
     [oldHead.to, [oldHeadInvariant], PARADEDB_SPACE_ID],
   );
 }
@@ -256,7 +256,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
     async () => {
       await withProject(async (project) => {
         await signOnOldHead(project);
-        await query(project, 'UPDATE prisma_contract.marker SET core_hash = $1 WHERE space = $2', [
+        await query(project, 'UPDATE prisma.signatures SET core_hash = $1 WHERE space = $2', [
           publicHead,
           PARADEDB_SPACE_ID,
         ]);

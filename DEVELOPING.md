@@ -46,7 +46,7 @@ The package's `src/` folder, without the generated `contract.d.ts`, which is not
 - `@prisma/orm-family-sql/relational-core/expression`
 - `@prisma/orm-family-sql/runtime`
 - `@prisma/orm-framework/contract/types`
-- `@prisma/orm-framework/utils/internal-error`
+- `@prisma/orm-framework/utils/invariant-error`
 - `@prisma/orm-framework/utils/structured-error`
 - `@prisma/orm-toolchain/migration-tools/spaces`
 <!-- /entrypoints:shipped -->
@@ -66,9 +66,8 @@ The contract build, the migrations, the tests and the demo also import:
 - `@prisma/orm-postgres/runtime`
 - `@prisma/orm-postgres/static`
 - `@prisma/orm-target-postgres/target/migration`
-- `@prisma/orm-toolchain/migration-tools/constants`
+- `@prisma/orm-toolchain/migration-tools/aggregate`
 - `@prisma/orm-toolchain/migration-tools/hash`
-- `@prisma/orm-toolchain/migration-tools/migration-graph`
 <!-- /entrypoints:development -->
 
 ### How the package depends on the ORM
@@ -110,14 +109,6 @@ What we found here is a case that check would not catch. When the workspace's OR
 
 Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
 
-### Declaration emit of a contract with a `bm25` index fails when pnpm installed the ORM packages
-
-An application that exports a contract written with `defineContract`, lists this package's pack under `extensions`, and builds with `declaration: true` gets `TS2742` under pnpm's default layout: "cannot be named without a reference to `.pnpm/@prisma+orm-family-sql@…/node_modules/@prisma/orm-family-sql/contract/index-types`". The pack's type names `IndexTypeBuilder` from that module, because the pack registers the `bm25` index type. The application lists `@prisma/orm-family-sql`, as ADR 329 says, but imports only its database package and this package, so TypeScript reaches the module only through `.pnpm`. A contract without this package now emits declarations: the ORM fixed that case by re-exporting, from `@prisma/orm-postgres/contract-builder`, every type a contract's inferred type names. That fix does not include `IndexTypeBuilder`, and its test covers the PostgreSQL extensions, none of which registers an index type, so every extension that does hits this.
-
-The fix belongs in the ORM: re-export `IndexTypeBuilder` from each SQL database package's `contract-builder`, and add an extension that registers an index type to its declaration-emit test. This package could re-export the type from `/pack` itself, as it does for the types its query operations name, but then every extension with an index type would need to know to do the same.
-
-Here: `scripts/check-application.mjs` (CI job `Application`, and the nightly runs) installs this package into such an application and requires declaration emit to pass for a contract without this package, and to fail for the contract with a `bm25` index only with `TS2742` on that module. When it fails because the gap is closed, require that declaration emit passes for both, and remove this entry. `test/declaration-emit.test.ts` resolves the ORM packages through this package's links (`preserveSymlinks`), where declaration emit passes, and requires no error for each contract that uses this package.
-
 ### A pack cannot say that its extension requires another
 
 `pg_search` requires `vector`, and nothing in a pack can say so. A planned `CREATE EXTENSION` has no `CASCADE`, a pack's contract cannot declare `vector` beside the pgvector extension without the two conflicting when a command loads the configuration (ADR 321, decision 4), and contract spaces are applied in the order of their names (ADR 212), so composing pgvector does not install `vector` before `paradedb` needs it. Workaround: the user guide tells users to create `vector` themselves; see "Known problems in this package".
@@ -128,7 +119,7 @@ The ORM repository checks every extension it ships against rules a pack author d
 
 ### The ORM packages are pinned to a development build
 
-The source moved here from the ORM repository's `main` branch, which is ahead of the newest release candidate, `8.0.0-rc.25`. It imports `postgres15` and `postgresDriver` from `@prisma/orm-postgres/config`, which that release does not export, and its contract and migration files are in the newer file format, which that release's toolchain does not write. Its contract, migrations and head ref also carry the hashes that `main` computes since prisma/orm#31203, which no release candidate reads. So the packages are pinned to a build of `main` published under the `dev` tag, today `8.0.1-dev.15`.
+The source moved here from the ORM repository's `main` branch, which is ahead of the newest release candidate, `8.0.0-rc.25`. It imports `postgres15` and `postgresDriver` from `@prisma/orm-postgres/config`, which that release does not export, and its contract and migration files are in the newer file format, which that release's toolchain does not write. Its contract, migrations and head ref also carry the hashes that `main` computes since prisma/orm#31203, which no release candidate reads. So the packages are pinned to a build of `main` published under the `dev` tag, today `8.0.1-dev.18`.
 
 The way off it:
 

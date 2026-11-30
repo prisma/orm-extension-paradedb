@@ -42,7 +42,7 @@ pnpm build
 | Tests against a ParadeDB server | `pnpm test:database` (see below) |
 | Committed contracts and migrations match their sources | `pnpm fixtures:check` |
 | The packed tarball installs for an application | `pnpm check:publish-deps` |
-| A new application installs the tarball, emits a contract with a BM25 index and typechecks | `pnpm check:application <empty folder>` |
+| A new application installs the tarball, emits a contract with a BM25 index, typechecks, and builds type declarations for a contract with and without this package | `pnpm check:application <empty folder>` |
 | Package manifests, the lockfile and the `prisma` CLI overrides | `pnpm lint:manifests` |
 | The `prisma-8` skill's own pin check, as an outside author runs it | `pnpm lint:upgrade-flow` |
 | `DEVELOPING.md` lists every ORM entrypoint imported | `pnpm lint:entrypoints` |
@@ -135,7 +135,7 @@ This repository is an outside extension of Prisma ORM: it gets the `@prisma/orm-
 
 In short, for each step from the installed release to the new one:
 
-1. Set every `@prisma/orm-*` entry under `peerDependencies` and `devDependencies` in `packages/orm-extension-paradedb/package.json`, and every one in `examples/paradedb-demo/package.json`, to the new version. Until release 8.0 that is one exact version: today the ORM's development build (`8.0.1-dev.15`, see [`DEVELOPING.md`](./DEVELOPING.md#the-orm-packages-are-pinned-to-a-development-build)), and each release candidate (`8.0.0-rc.N`) from the first one that contains what the source needs. From release 8.0, the ranges the flow gives. The first publish waits for release 8.0.
+1. Set every `@prisma/orm-*` entry under `peerDependencies` and `devDependencies` in `packages/orm-extension-paradedb/package.json`, and every one in `examples/paradedb-demo/package.json`, to the new version. Until release 8.0 that is one exact version: today the ORM's development build (`8.0.1-dev.18`, see [`DEVELOPING.md`](./DEVELOPING.md#the-orm-packages-are-pinned-to-a-development-build)), and each release candidate (`8.0.0-rc.N`) from the first one that contains what the source needs. From release 8.0, the ranges the flow gives. The first publish waits for release 8.0.
 2. Move the `prisma` CLI in `pnpm-workspace.yaml` to the version that depends on the same `@prisma/orm-toolchain`. If such a version exists, delete the `overrides` there. If none does yet, set each override to exactly the new version ([`DEVELOPING.md`](./DEVELOPING.md#the-prisma-cli-brings-its-own-copy-of-the-toolchain) says why).
 3. Run `pnpm install`.
 4. In `packages/orm-extension-paradedb`, run the pin check in step 3 of the extension flow and apply the step's extension upgrade instructions. The pin check is for the extension only; it fails on the demo by design. Then run `pnpm build`: the demo loads the built extension, and an extension built before the upgrade can fail to load in the new release. Then apply the skill's application flow (`references/upgrade-app.md`) to the demo, which is an application. When a step changes contract hashes, delete the demo's migration folders under `migrations/paradedb/` before `prisma contract emit`, which writes them again from the rebuilt extension. Then run the checks above.

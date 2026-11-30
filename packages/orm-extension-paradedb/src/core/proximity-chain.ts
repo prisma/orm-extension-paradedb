@@ -4,7 +4,7 @@ import {
   OperationExpr,
 } from '@prisma/orm-family-sql/relational-core/ast';
 import { type Expression, toExpr } from '@prisma/orm-family-sql/relational-core/expression';
-import { InternalError } from '@prisma/orm-framework/utils/internal-error';
+import { InvariantError } from '@prisma/orm-framework/utils/invariant-error';
 import { paradeDbError } from './errors';
 
 const TEXT = 'pg/text@1' as const;
@@ -78,7 +78,7 @@ export class ParadeDbProximityChain
     template += ')';
     const [self, ...rest] = args;
     if (!self) {
-      throw new InternalError('paradeDbProximity: invariant violation — empty args');
+      throw new InvariantError('paradeDbProximity: invariant violation — empty args');
     }
     return new OperationExpr({
       method: 'paradeDbProximity',

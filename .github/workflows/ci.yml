@@ -170,8 +170,9 @@ jobs:
       - name: Install the packed package into a new application, emit, typecheck and build type declarations
         run: pnpm check:application "$RUNNER_TEMP/application"
 
-  # A pull request that raises the version is a release: the publish workflow's refusals run here
-  # too, so that they are caught at review and not after the merge. A development version is never released.
+  # A pull request that raises the version is a release: the publish workflow's plan and refusals
+  # run here too, inside the required CI check, so that a refusal blocks the merge. The publish
+  # workflow's own dry run of the pull request is not a required check.
   release:
     name: Release Checks
     runs-on: ubuntu-latest
@@ -183,12 +184,14 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Does this pull request release a version, and under which dist-tag?
+      - name: Would merging this pull request release a version, and under which dist-tag?
         id: version
         if: ${{ github.event_name == 'pull_request' }}
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/release.mjs pull-request "$BASE"
+        run: node scripts/release.mjs plan
       - name: Build
         if: ${{ steps.version.outputs.release == 'true' }}
         run: pnpm build

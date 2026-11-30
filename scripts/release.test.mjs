@@ -4,11 +4,11 @@ import {
   changelogSection,
   distTagFor,
   githubRelease,
-  isDevelopmentVersion,
+  isUnreleasedVersion,
   levelOf,
-  planPullRequest,
   planRelease,
   releasesVersion,
+  UNRELEASED_VERSION,
   versionChanged,
   wasEverGa,
 } from './release.mjs';
@@ -25,8 +25,10 @@ describe('levelOf', () => {
     ]);
   });
 
-  it('refuses a development version and an unknown suffix', () => {
-    throws(() => levelOf('8.0.1-dev.4'), /development version, which is never published/);
+  it('refuses the unreleased version, a development build and an unknown suffix', () => {
+    throws(() => levelOf(UNRELEASED_VERSION), /never released/);
+    throws(() => levelOf('8.0.1-dev.4'), /no level/);
+    throws(() => levelOf('8.0.1-rc.1.dev'), /no level/);
     throws(() => levelOf('8.0.1-beta.1'), /no level/);
     throws(() => levelOf('8.0.1-ea'), /no level/);
   });
@@ -74,10 +76,12 @@ describe('versionChanged', () => {
   });
 });
 
-describe('isDevelopmentVersion', () => {
-  it('recognises the dev level, which sorts below every level that is published', () => {
+describe('isUnreleasedVersion', () => {
+  it('recognises only the exact unreleased version', () => {
     deepStrictEqual(
-      ['8.0.1-dev.0', '8.0.1-ea.0', '8.0.1', '8.0.0-rc.25-dev.29'].map(isDevelopmentVersion),
+      ['0.0.0-unreleased', '0.0.0-unreleased.1', '8.0.1-dev.0', '8.0.1-ea.0'].map(
+        isUnreleasedVersion,
+      ),
       [true, false, false, false],
     );
   });
@@ -85,54 +89,15 @@ describe('isDevelopmentVersion', () => {
 
 describe('releasesVersion', () => {
   it('releases a changed version', () => {
-    deepStrictEqual(releasesVersion('8.0.1-dev.0', '8.0.1-ea.0'), true);
+    deepStrictEqual(releasesVersion(UNRELEASED_VERSION, '8.0.1-ea.0'), true);
   });
 
-  it('never releases a development version, even when the version changed', () => {
-    deepStrictEqual(releasesVersion('8.0.1-ea.0', '8.0.1-dev.0'), false);
+  it('never releases the unreleased version, even when the version changed', () => {
+    deepStrictEqual(releasesVersion('8.0.1-ea.0', UNRELEASED_VERSION), false);
   });
 
   it('does not release an unchanged version', () => {
-    deepStrictEqual(releasesVersion('8.0.1-dev.0', '8.0.1-dev.0'), false);
-  });
-});
-
-describe('planPullRequest', () => {
-  it('plans the release of a pull request that raises the version, with its dist-tag', () => {
-    deepStrictEqual(
-      planPullRequest({ version: '8.0.1-ea.0', versionBefore: '8.0.1-dev.0', registry: TODAY }),
-      { version: '8.0.1-ea.0', release: true, tag: 'latest' },
-    );
-  });
-
-  it('plans no release for a pull request that keeps or sets a development version', () => {
-    deepStrictEqual(
-      [
-        planPullRequest({ version: '8.0.1-dev.0', versionBefore: '8.0.1-dev.0', registry: TODAY }),
-        planPullRequest({ version: '8.0.1-dev.0', versionBefore: '8.0.1-ea.0', registry: TODAY }),
-      ],
-      [
-        { version: '8.0.1-dev.0', release: false, tag: '' },
-        { version: '8.0.1-dev.0', release: false, tag: '' },
-      ],
-    );
-  });
-
-  it('refuses what the publish would refuse', () => {
-    throws(
-      () =>
-        planPullRequest({
-          version: '8.1.0-ea.0',
-          versionBefore: '8.0.1',
-          registry: [...TODAY, '8.0.1'],
-        }),
-      /never goes back below GA/,
-    );
-    throws(
-      () =>
-        planPullRequest({ version: '8.0.1-beta.1', versionBefore: '8.0.1-dev.0', registry: TODAY }),
-      /no level/,
-    );
+    deepStrictEqual(releasesVersion(UNRELEASED_VERSION, UNRELEASED_VERSION), false);
   });
 });
 
@@ -177,10 +142,20 @@ describe('changelogSection', () => {
 describe('planRelease', () => {
   const base = {
     version: '8.0.1-ea.0',
-    versionBefore: '8.0.1-dev.0',
-    registry: TODAY,
+    versionBefore: UNRELEASED_VERSION,
+    registry: () => TODAY,
     ref: 'refs/heads/main',
   };
+  const unreachableRegistry = () => {
+    throw new Error('the registry is unreachable');
+  };
+  const noRelease = (version, dryRun) => ({
+    version,
+    tag: '',
+    prerelease: false,
+    release: false,
+    dryRun,
+  });
 
   it('releases a push to main that changes the version, including the first release', () => {
     deepStrictEqual(planRelease({ ...base, eventName: 'push', dryRunInput: '' }), {
@@ -192,29 +167,70 @@ describe('planRelease', () => {
     });
   });
 
-  it('does not release a push that leaves the version alone', () => {
+  it('releases a version whose earlier version cannot be read', () => {
     deepStrictEqual(
-      planRelease({ ...base, eventName: 'push', versionBefore: '8.0.1-ea.0', dryRunInput: '' })
-        .release,
-      false,
+      planRelease({ ...base, eventName: 'push', versionBefore: null, dryRunInput: '' }).release,
+      true,
     );
   });
 
-  it('neither releases nor refuses a push to main that keeps or sets a development version', () => {
-    const push = { ...base, eventName: 'push', version: '8.0.1-dev.0', dryRunInput: '' };
-    const plan = {
-      version: '8.0.1-dev.0',
-      tag: '',
-      prerelease: false,
-      release: false,
-      dryRun: false,
-    };
+  it('neither releases nor reads the registry for a push that releases nothing', () => {
+    const push = { ...base, eventName: 'push', dryRunInput: '', registry: unreachableRegistry };
     deepStrictEqual(
       [
-        planRelease({ ...push, versionBefore: '8.0.1-dev.0' }),
         planRelease({ ...push, versionBefore: '8.0.1-ea.0' }),
+        planRelease({ ...push, version: UNRELEASED_VERSION, versionBefore: UNRELEASED_VERSION }),
+        planRelease({ ...push, version: UNRELEASED_VERSION, versionBefore: '8.0.1-ea.0' }),
+        planRelease({ ...push, version: UNRELEASED_VERSION, versionBefore: null }),
       ],
-      [plan, plan],
+      [
+        noRelease('8.0.1-ea.0', false),
+        noRelease(UNRELEASED_VERSION, false),
+        noRelease(UNRELEASED_VERSION, false),
+        noRelease(UNRELEASED_VERSION, false),
+      ],
+    );
+  });
+
+  it('plans a pull request as the dry run of the push its merge would cause', () => {
+    const pullRequest = { ...base, eventName: 'pull_request', ref: 'refs/pull/7/merge' };
+    deepStrictEqual(planRelease({ ...pullRequest, dryRunInput: '' }), {
+      version: '8.0.1-ea.0',
+      tag: 'latest',
+      prerelease: true,
+      release: true,
+      dryRun: true,
+    });
+    deepStrictEqual(
+      planRelease({
+        ...pullRequest,
+        version: UNRELEASED_VERSION,
+        dryRunInput: '',
+        registry: unreachableRegistry,
+      }),
+      noRelease(UNRELEASED_VERSION, true),
+    );
+  });
+
+  it('refuses a changed version that is not releasable, before reading the registry', () => {
+    const push = { ...base, eventName: 'push', dryRunInput: '', registry: unreachableRegistry };
+    throws(() => planRelease({ ...push, version: '8.0.1-rc.1.dev' }), /no level/);
+    throws(() => planRelease({ ...push, version: '8.0.1-dev.4' }), /no level/);
+    throws(() => planRelease({ ...push, version: 'not-a-version' }), /not a version/);
+  });
+
+  it('refuses a release the dist-tag rules forbid', () => {
+    throws(
+      () =>
+        planRelease({
+          ...base,
+          eventName: 'push',
+          version: '8.1.0-ea.0',
+          versionBefore: '8.0.1',
+          registry: () => [...TODAY, '8.0.1'],
+          dryRunInput: '',
+        }),
+      /never goes back below GA/,
     );
   });
 
@@ -238,16 +254,16 @@ describe('planRelease', () => {
     );
   });
 
-  it('refuses a dispatch of a development version', () => {
+  it('refuses a dispatch of the unreleased version', () => {
     throws(
       () =>
         planRelease({
           ...base,
           eventName: 'workflow_dispatch',
-          version: '8.0.1-dev.0',
+          version: UNRELEASED_VERSION,
           dryRunInput: 'true',
         }),
-      /never published/,
+      /never released/,
     );
   });
 

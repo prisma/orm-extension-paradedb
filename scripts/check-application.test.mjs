@@ -41,14 +41,17 @@ describe('declarationErrors', () => {
       ].join('\n'),
     );
     deepStrictEqual(
-      [gap.map(({ file }) => file), other.map(({ file, code }) => `${file} ${code}`)],
+      [
+        gap.map(({ file }) => file),
+        other.map(({ file, code }) => `${file ?? '(no file)'} ${code}`),
+      ],
       [
         ['prisma/contract.ts'],
         [
           'prisma/contract.ts TS2742',
           'prisma/plain.ts TS2742',
           'prisma/contract.ts TS2307',
-          'undefined TS5023',
+          '(no file) TS5023',
         ],
       ],
     );

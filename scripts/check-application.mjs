@@ -170,7 +170,7 @@ export const INDEX_TYPES_MODULE = '@prisma/orm-family-sql/contract/index-types';
 
 /** The declaration-emit errors: those of the recorded gap (TS2742 naming the family's index-type module in the contract with a `bm25` index), and every other. */
 export function declarationErrors(output) {
-  const errors = [...output.matchAll(/^(\S+)\(\d+,\d+\): error (TS\d+): (.*)$/gm)].map(
+  const errors = [...output.matchAll(/^(?:(\S+)\(\d+,\d+\): )?error (TS\d+): (.*)$/gm)].map(
     ([, file, code, message]) => ({ file, code, message }),
   );
   const inGap = ({ file, code, message }) =>

@@ -37,13 +37,19 @@ describe('declarationErrors', () => {
         "prisma/contract.ts(5,14): error TS2742: The inferred type of 'contract' cannot be named without a reference to '.pnpm/x/node_modules/@prisma/orm-framework/contract/types'.",
         "prisma/plain.ts(4,14): error TS2742: The inferred type of 'plain' cannot be named without a reference to '.pnpm/x/node_modules/@prisma/orm-family-sql/contract/index-types'.",
         "prisma/contract.ts(1,1): error TS2307: Cannot find module 'x'.",
+        "error TS5023: Unknown compiler option 'x'.",
       ].join('\n'),
     );
     deepStrictEqual(
       [gap.map(({ file }) => file), other.map(({ file, code }) => `${file} ${code}`)],
       [
         ['prisma/contract.ts'],
-        ['prisma/contract.ts TS2742', 'prisma/plain.ts TS2742', 'prisma/contract.ts TS2307'],
+        [
+          'prisma/contract.ts TS2742',
+          'prisma/plain.ts TS2742',
+          'prisma/contract.ts TS2307',
+          'undefined TS5023',
+        ],
       ],
     );
   });

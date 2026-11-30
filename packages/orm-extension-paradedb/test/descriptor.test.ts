@@ -1,10 +1,10 @@
 import { normalizeSqlStorage } from '@prisma/orm-family-sql/contract/normal-form';
-import { EMPTY_CONTRACT_HASH } from '@prisma/orm-toolchain/migration-tools/constants';
-import { computeMigrationHash } from '@prisma/orm-toolchain/migration-tools/hash';
 import {
-  findPathWithDecision,
-  reconstructGraph,
-} from '@prisma/orm-toolchain/migration-tools/migration-graph';
+  type ContractMarkerRecordLike,
+  createAggregateContractSpace,
+  resolveRecordedPath,
+} from '@prisma/orm-toolchain/migration-tools/aggregate';
+import { computeMigrationHash } from '@prisma/orm-toolchain/migration-tools/hash';
 import { assertDescriptorSelfConsistency } from '@prisma/orm-toolchain/migration-tools/spaces';
 import { describe, expect, it } from 'vitest';
 import searchPathInstallOps from '../migrations/20261106T1401_install_pg_search_on_search_path/ops.json' with {
@@ -33,6 +33,30 @@ function migration(dirName: string) {
   const found = space.migrations.find((m) => m.dirName === dirName);
   if (found === undefined) throw new Error(`no migration ${dirName}`);
   return found;
+}
+
+const migrationSpace = createAggregateContractSpace({
+  spaceId: PARADEDB_SPACE_ID,
+  packages: space.migrations.map((m) => ({ ...m, dirPath: m.dirName })),
+  refs: {},
+  headRef: space.headRef,
+  refsDir: 'refs',
+  migrationsDir: '.',
+  resolveContract: () => space.contractJson,
+  deserializeContract: () => space.contractJson,
+});
+
+function migrationsAppliedFrom(currentMarker: ContractMarkerRecordLike | null) {
+  const outcome = resolveRecordedPath({
+    aggregateTargetId: space.contractJson.target,
+    space: migrationSpace,
+    currentMarker,
+    storageNameOf: (op) => op.id,
+    accessChangesOf: () => [],
+  });
+  return outcome.kind === 'ok'
+    ? outcome.result.migrationEdges.map((edge) => edge.dirName)
+    : outcome;
 }
 
 describe('paradedb extension descriptor', () => {
@@ -92,24 +116,14 @@ describe('paradedb extension descriptor', () => {
   });
 
   it('takes an empty database to the head through the one-step migration', () => {
-    const graph = reconstructGraph(space.migrations.map((m) => ({ ...m, dirPath: m.dirName })));
-    const outcome = findPathWithDecision(graph, EMPTY_CONTRACT_HASH, headHash, {
-      required: new Set(space.headRef.invariants),
-    });
-    expect(
-      outcome.kind === 'ok' ? outcome.decision.selectedPath.map((edge) => edge.dirName) : outcome,
-    ).toEqual([PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME]);
+    expect(migrationsAppliedFrom(null)).toEqual([PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME]);
   });
 
   it('takes a database on the first head to the head in one migration that names no schema for the extension', () => {
-    const graph = reconstructGraph(space.migrations.map((m) => ({ ...m, dirPath: m.dirName })));
     const firstHead = migration(PARADEDB_BASELINE_MIGRATION_NAME).metadata.to;
-    const outcome = findPathWithDecision(graph, firstHead, headHash, {
-      required: new Set(space.headRef.invariants),
-    });
-    expect(
-      outcome.kind === 'ok' ? outcome.decision.selectedPath.map((edge) => edge.dirName) : outcome,
-    ).toEqual([PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME]);
+    expect(migrationsAppliedFrom({ storageHash: firstHead, invariants: [] })).toEqual([
+      PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
+    ]);
     expect(firstHeadInstallOps.map((op) => [op.id, op.execute.map((step) => step.sql)])).toEqual([
       ['extension.pg_search', ['CREATE EXTENSION IF NOT EXISTS "pg_search"']],
     ]);

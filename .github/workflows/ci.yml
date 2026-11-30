@@ -167,7 +167,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm build
-      - name: Install the packed package into a new application, emit and typecheck
+      - name: Install the packed package into a new application, emit, typecheck and build type declarations
         run: pnpm check:application "$RUNNER_TEMP/application"
 
   # A pull request that raises the version is a release: the publish workflow's refusals run here

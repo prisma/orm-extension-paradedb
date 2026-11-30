@@ -42,7 +42,7 @@ pnpm build
 | Tests against a ParadeDB server | `pnpm test:database` (see below) |
 | Committed contracts and migrations match their sources | `pnpm fixtures:check` |
 | The packed tarball installs for an application | `pnpm check:publish-deps` |
-| A new application installs the tarball, emits a contract with a BM25 index and typechecks | `pnpm check:application <empty folder>` |
+| A new application installs the tarball, emits a contract with a BM25 index, typechecks, and builds type declarations for a contract with and without this package | `pnpm check:application <empty folder>` |
 | Package manifests, the lockfile and the `prisma` CLI overrides | `pnpm lint:manifests` |
 | The `prisma-8` skill's own pin check, as an outside author runs it | `pnpm lint:upgrade-flow` |
 | `DEVELOPING.md` lists every ORM entrypoint imported | `pnpm lint:entrypoints` |

@@ -1,7 +1,7 @@
 /**
  * An application that exports a contract written with `defineContract` and builds with `declaration: true` needs TypeScript to name every type the contract's inferred type mentions, through the export paths of the packages it installs. Each source in `declaration-emit/` imports this package by its published name, so it is checked against the built `dist`.
  *
- * The ORM packages are resolved through the links pnpm gives this package (`preserveSymlinks`), which is how TypeScript sees them when they are reachable from the application's own `node_modules`. `scripts/check-application.mjs` checks declaration emit under pnpm's default layout, in a real install.
+ * `scripts/check-application.mjs` checks the same in a new application that installs the packed package.
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,7 +24,6 @@ const applicationOptions: ts.CompilerOptions = {
   emitDeclarationOnly: true,
   skipLibCheck: true,
   resolveJsonModule: true,
-  preserveSymlinks: true,
   types: [],
 };
 

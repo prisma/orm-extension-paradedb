@@ -68,7 +68,7 @@ jobs:
         run: pnpm test:database
       - name: Re-emit the contracts and head migrations, and fail on any difference
         run: pnpm fixtures:check
-      - name: Install the packed package into a new application, emit and typecheck
+      - name: Install the packed package into a new application, emit, typecheck and build type declarations
         run: pnpm check:application "$RUNNER_TEMP/application"
       - name: Show the server's log
         if: failure()
@@ -98,7 +98,7 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Build
         run: pnpm build
-      - name: Install the packed package into a new application, emit and typecheck
+      - name: Install the packed package into a new application, emit, typecheck and build type declarations
         run: pnpm check:application "$RUNNER_TEMP/application"
       - name: The demo's database tests
         run: pnpm --filter paradedb-demo test:database

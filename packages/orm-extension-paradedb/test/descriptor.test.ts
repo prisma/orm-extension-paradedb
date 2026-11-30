@@ -120,10 +120,13 @@ describe('paradedb extension descriptor', () => {
   });
 
   it('takes a database on the first head to the head in one migration that names no schema for the extension', () => {
-    const firstHead = migration(PARADEDB_BASELINE_MIGRATION_NAME).metadata.to;
-    expect(migrationsAppliedFrom({ storageHash: firstHead, invariants: [] })).toEqual([
-      PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
-    ]);
+    const baseline = migration(PARADEDB_BASELINE_MIGRATION_NAME).metadata;
+    expect(
+      migrationsAppliedFrom({
+        storageHash: baseline.to,
+        invariants: baseline.providedInvariants,
+      }),
+    ).toEqual([PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME]);
     expect(firstHeadInstallOps.map((op) => [op.id, op.execute.map((step) => step.sql)])).toEqual([
       ['extension.pg_search', ['CREATE EXTENSION IF NOT EXISTS "pg_search"']],
     ]);

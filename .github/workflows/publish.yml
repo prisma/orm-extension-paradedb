@@ -31,9 +31,10 @@ on:
 permissions:
   contents: read
 
-# A pull request's dry run has its own group, so it never waits for or cancels a publish from main.
+# Only a run that can publish joins npm-publish. A dry run has its own group (per pull request, or per
+# hand-started run), so it never waits for or cancels a publish from main.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('npm-publish-dry-run-{0}', github.event.pull_request.number) || 'npm-publish' }}
+  group: ${{ github.event_name == 'pull_request' && format('npm-publish-dry-run-pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && inputs.dry-run && format('npm-publish-dry-run-{0}', github.run_id) || 'npm-publish' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

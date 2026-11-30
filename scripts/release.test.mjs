@@ -212,6 +212,18 @@ describe('planRelease', () => {
     );
   });
 
+  it('never plans a pull request as a real publish, whatever its input and ref', () => {
+    deepStrictEqual(
+      planRelease({
+        ...base,
+        eventName: 'pull_request',
+        dryRunInput: 'false',
+        ref: 'refs/heads/main',
+      }).dryRun,
+      true,
+    );
+  });
+
   it('refuses a changed version that is not releasable, before reading the registry', () => {
     const push = { ...base, eventName: 'push', dryRunInput: '', registry: unreachableRegistry };
     throws(() => planRelease({ ...push, version: '8.0.1-rc.1.dev' }), /no level/);

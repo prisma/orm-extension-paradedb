@@ -4,8 +4,11 @@ import {
   changelogSection,
   distTagFor,
   githubRelease,
+  isDevelopmentVersion,
   levelOf,
+  planPullRequest,
   planRelease,
+  releasesVersion,
   versionChanged,
   wasEverGa,
 } from './release.mjs';
@@ -22,8 +25,8 @@ describe('levelOf', () => {
     ]);
   });
 
-  it('refuses a development build and an unknown suffix', () => {
-    throws(() => levelOf('8.0.1-dev.4'), /no level/);
+  it('refuses a development version and an unknown suffix', () => {
+    throws(() => levelOf('8.0.1-dev.4'), /development version, which is never published/);
     throws(() => levelOf('8.0.1-beta.1'), /no level/);
     throws(() => levelOf('8.0.1-ea'), /no level/);
   });
@@ -71,6 +74,68 @@ describe('versionChanged', () => {
   });
 });
 
+describe('isDevelopmentVersion', () => {
+  it('recognises the dev level, which sorts below every level that is published', () => {
+    deepStrictEqual(
+      ['8.0.1-dev.0', '8.0.1-ea.0', '8.0.1', '8.0.0-rc.25-dev.29'].map(isDevelopmentVersion),
+      [true, false, false, false],
+    );
+  });
+});
+
+describe('releasesVersion', () => {
+  it('releases a changed version', () => {
+    deepStrictEqual(releasesVersion('8.0.1-dev.0', '8.0.1-ea.0'), true);
+  });
+
+  it('never releases a development version, even when the version changed', () => {
+    deepStrictEqual(releasesVersion('8.0.1-ea.0', '8.0.1-dev.0'), false);
+  });
+
+  it('does not release an unchanged version', () => {
+    deepStrictEqual(releasesVersion('8.0.1-dev.0', '8.0.1-dev.0'), false);
+  });
+});
+
+describe('planPullRequest', () => {
+  it('plans the release of a pull request that raises the version, with its dist-tag', () => {
+    deepStrictEqual(
+      planPullRequest({ version: '8.0.1-ea.0', versionBefore: '8.0.1-dev.0', registry: TODAY }),
+      { version: '8.0.1-ea.0', release: true, tag: 'latest' },
+    );
+  });
+
+  it('plans no release for a pull request that keeps or sets a development version', () => {
+    deepStrictEqual(
+      [
+        planPullRequest({ version: '8.0.1-dev.0', versionBefore: '8.0.1-dev.0', registry: TODAY }),
+        planPullRequest({ version: '8.0.1-dev.0', versionBefore: '8.0.1-ea.0', registry: TODAY }),
+      ],
+      [
+        { version: '8.0.1-dev.0', release: false, tag: '' },
+        { version: '8.0.1-dev.0', release: false, tag: '' },
+      ],
+    );
+  });
+
+  it('refuses what the publish would refuse', () => {
+    throws(
+      () =>
+        planPullRequest({
+          version: '8.1.0-ea.0',
+          versionBefore: '8.0.1',
+          registry: [...TODAY, '8.0.1'],
+        }),
+      /never goes back below GA/,
+    );
+    throws(
+      () =>
+        planPullRequest({ version: '8.0.1-beta.1', versionBefore: '8.0.1-dev.0', registry: TODAY }),
+      /no level/,
+    );
+  });
+});
+
 describe('changelogSection', () => {
   const changelog = [
     '# Changelog',
@@ -112,20 +177,45 @@ describe('changelogSection', () => {
 describe('planRelease', () => {
   const base = {
     version: '8.0.1-ea.0',
-    versionBefore: '8.0.1-ea.0',
+    versionBefore: '8.0.1-dev.0',
     registry: TODAY,
     ref: 'refs/heads/main',
   };
 
-  it('releases a push to main that changes the version', () => {
-    deepStrictEqual(
-      planRelease({ ...base, eventName: 'push', versionBefore: '0.18.0', dryRunInput: '' }),
-      { version: '8.0.1-ea.0', tag: 'latest', prerelease: true, release: true, dryRun: false },
-    );
+  it('releases a push to main that changes the version, including the first release', () => {
+    deepStrictEqual(planRelease({ ...base, eventName: 'push', dryRunInput: '' }), {
+      version: '8.0.1-ea.0',
+      tag: 'latest',
+      prerelease: true,
+      release: true,
+      dryRun: false,
+    });
   });
 
   it('does not release a push that leaves the version alone', () => {
-    deepStrictEqual(planRelease({ ...base, eventName: 'push', dryRunInput: '' }).release, false);
+    deepStrictEqual(
+      planRelease({ ...base, eventName: 'push', versionBefore: '8.0.1-ea.0', dryRunInput: '' })
+        .release,
+      false,
+    );
+  });
+
+  it('neither releases nor refuses a push to main that keeps or sets a development version', () => {
+    const push = { ...base, eventName: 'push', version: '8.0.1-dev.0', dryRunInput: '' };
+    const plan = {
+      version: '8.0.1-dev.0',
+      tag: '',
+      prerelease: false,
+      release: false,
+      dryRun: false,
+    };
+    deepStrictEqual(
+      [
+        planRelease({ ...push, versionBefore: '8.0.1-dev.0' }),
+        planRelease({ ...push, versionBefore: '8.0.1-ea.0' }),
+      ],
+      [plan, plan],
+    );
   });
 
   it('treats a dispatch as a dry run unless dry-run is false', () => {
@@ -148,26 +238,27 @@ describe('planRelease', () => {
     );
   });
 
-  it('refuses a development build', () => {
+  it('refuses a dispatch of a development version', () => {
     throws(
-      () => planRelease({ ...base, eventName: 'push', version: '8.0.1-dev.4', dryRunInput: '' }),
-      /no level/,
+      () =>
+        planRelease({
+          ...base,
+          eventName: 'workflow_dispatch',
+          version: '8.0.1-dev.0',
+          dryRunInput: 'true',
+        }),
+      /never published/,
     );
   });
 
-  it('does not release the release-day push, which leaves the version that main already holds', () => {
-    deepStrictEqual(planRelease({ ...base, eventName: 'push', dryRunInput: '' }), {
-      version: '8.0.1-ea.0',
-      tag: 'latest',
-      prerelease: true,
-      release: false,
-      dryRun: false,
-    });
-  });
-
-  it('releases the first publish, a dispatch from main with dry-run off', () => {
+  it('releases a dispatch from main with dry-run off, which retries a publish that failed', () => {
     deepStrictEqual(
-      planRelease({ ...base, eventName: 'workflow_dispatch', dryRunInput: 'false' }),
+      planRelease({
+        ...base,
+        eventName: 'workflow_dispatch',
+        versionBefore: '8.0.1-ea.0',
+        dryRunInput: 'false',
+      }),
       { version: '8.0.1-ea.0', tag: 'latest', prerelease: true, release: true, dryRun: false },
     );
   });

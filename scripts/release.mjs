@@ -3,7 +3,7 @@
  * The publish workflow's decisions, in one place so that they are tested: whether a run releases, under which npm dist-tag, the release notes from `CHANGELOG.md`, and the GitHub release.
  *
  *   node scripts/release.mjs plan                       writes version, tag, prerelease, release and dry-run to $GITHUB_OUTPUT
- *   node scripts/release.mjs version-changed <commit>   writes changed=true when the package's version differs from the one at <commit>
+ *   node scripts/release.mjs pull-request <commit>      writes version, release and tag for a pull request based on <commit>, refusing what the publish would refuse
  *   node scripts/release.mjs notes <version> <file>     writes the changelog's section for the version to the file
  *   node scripts/release.mjs github-release <version> <notes file> <prerelease>
  *
@@ -25,10 +25,20 @@ const LEVELS = ['ea', 'preview', 'rc'];
 /** A refusal the workflow shows as one error annotation. */
 export class Refusal extends Error {}
 
-/** The version's maturity level: `ga` for a plain version, else its level word. Anything else, such as a development build, is never published. */
+/** Whether the version is at the `dev` level, which sorts below every published level and is never published. `main` holds one between releases that need no version of their own, such as before the first release. */
+export function isDevelopmentVersion(version) {
+  return parseVersion(version)?.prerelease[0] === 'dev';
+}
+
+/** The version's maturity level: `ga` for a plain version, else its level word. Anything else, such as a development version, is never published. */
 export function levelOf(version) {
   const parsed = parseVersion(version);
   if (parsed === null) throw new Refusal(`${version} is not a version`);
+  if (isDevelopmentVersion(version)) {
+    throw new Refusal(
+      `${version} is a development version, which is never published. Raise the package's version to <version>-<ea|preview|rc>.<n> or a plain version to release it`,
+    );
+  }
   if (parsed.prerelease.length === 0) return 'ga';
   const [level, counter, ...rest] = parsed.prerelease;
   if (LEVELS.includes(level) && /^\d+$/.test(counter ?? '') && rest.length === 0) return level;
@@ -69,6 +79,17 @@ export function versionChanged(before, after) {
   return before === null || before !== after;
 }
 
+/** Whether a change from `before` to `after` releases `after`: it changed, and is not a development version. */
+export function releasesVersion(before, after) {
+  return versionChanged(before, after) && !isDevelopmentVersion(after);
+}
+
+/** What merging a pull request would release, refusing what the publish would refuse, so that a refusal shows in review. */
+export function planPullRequest({ version, versionBefore, registry }) {
+  const release = releasesVersion(versionBefore, version);
+  return { version, release, tag: release ? distTagFor(version, registry) : '' };
+}
+
 /** The body of the `## <version>` section of a changelog, without its heading. `null` when there is no such section or it is empty. */
 export function changelogSection(changelog, version) {
   const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -90,7 +111,8 @@ export function planRelease({ eventName, dryRunInput, ref, version, versionBefor
       `A real publish runs only from main, not ${ref}. Dispatch from main, or with dry-run on`,
     );
   }
-  const release = eventName === 'workflow_dispatch' || versionChanged(versionBefore, version);
+  const release = eventName === 'workflow_dispatch' || releasesVersion(versionBefore, version);
+  if (!release) return { version, tag: '', prerelease: false, release, dryRun };
   return {
     version,
     tag: distTagFor(version, registry),
@@ -151,10 +173,15 @@ async function plan() {
   });
 }
 
-async function versionChangedSince(commit) {
+async function pullRequest(commit) {
   const { directory, manifest } = await publishedPackage();
-  const before = readVersionAt(commit, `${directory}/package.json`);
-  writeOutputs({ changed: versionChanged(before, manifest.version), version: manifest.version });
+  writeOutputs(
+    planPullRequest({
+      version: manifest.version,
+      versionBefore: readVersionAt(commit, `${directory}/package.json`),
+      registry: registryVersions(manifest.name),
+    }),
+  );
 }
 
 function notes(version, file) {
@@ -186,7 +213,7 @@ function release(version, notesFile, prerelease) {
 
 const COMMANDS = {
   plan,
-  'version-changed': versionChangedSince,
+  'pull-request': pullRequest,
   notes,
   'github-release': release,
 };

@@ -2,9 +2,10 @@ name: Publish
 
 # Publishes @prisma/orm-extension-paradedb to npm with trusted publishing and provenance.
 #   - A push to main that changes the package's version publishes that version, tags it v<version>,
-#     and creates a GitHub release from the version's CHANGELOG.md section.
-#   - A dispatch is a dry run unless dry-run is set to false. A real dispatch, from main only, makes
-#     the first publish (main already holds its version) and retries a publish that failed.
+#     and creates a GitHub release from the version's CHANGELOG.md section. A development version
+#     (<version>-dev.<n>) is never published, so a push that keeps or sets one releases nothing.
+#   - A dispatch is a dry run unless dry-run is set to false. A real dispatch, from main only,
+#     retries a publish that failed before npm had the version.
 # CONTRIBUTING.md describes how a release is made; scripts/release.mjs holds the decisions.
 #
 # The npm publishing identity exists only in the publish job: it runs in the npm-publish environment,

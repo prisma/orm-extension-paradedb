@@ -171,7 +171,7 @@ jobs:
         run: pnpm check:application "$RUNNER_TEMP/application"
 
   # A pull request that raises the version is a release: the publish workflow's refusals run here
-  # too, so that they are caught at review and not after the merge.
+  # too, so that they are caught at review and not after the merge. A development version is never released.
   release:
     name: Release Checks
     runs-on: ubuntu-latest
@@ -183,22 +183,22 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Does this pull request change the package's version?
+      - name: Does this pull request release a version, and under which dist-tag?
         id: version
         if: ${{ github.event_name == 'pull_request' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/release.mjs version-changed "$BASE"
+        run: node scripts/release.mjs pull-request "$BASE"
       - name: Build
-        if: ${{ steps.version.outputs.changed == 'true' }}
+        if: ${{ steps.version.outputs.release == 'true' }}
         run: pnpm build
       - name: Release notes from CHANGELOG.md
-        if: ${{ steps.version.outputs.changed == 'true' }}
+        if: ${{ steps.version.outputs.release == 'true' }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: node scripts/release.mjs notes "$VERSION" "$RUNNER_TEMP/release-notes.md"
       - name: Check the tarball for publishing
-        if: ${{ steps.version.outputs.changed == 'true' }}
+        if: ${{ steps.version.outputs.release == 'true' }}
         run: pnpm check:publish-deps --for-publish
 
   # The one check branch protection requires: it fails when any job above failed, was cancelled or was skipped.

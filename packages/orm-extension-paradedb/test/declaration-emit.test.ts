@@ -1,7 +1,7 @@
 /**
  * An application that exports a contract written with `defineContract` and builds with `declaration: true` needs TypeScript to name every type the contract's inferred type mentions, through the export paths of the packages it installs. Each source in `declaration-emit/` imports this package by its published name, so it is checked against the built `dist`.
  *
- * The ORM packages are resolved through the links pnpm gives this package (`preserveSymlinks`), which is how TypeScript sees them when they are reachable from the application's own `node_modules`. Under pnpm's default layout an application does not have that, and declaration emit fails for any contract, with or without this package: that gap is DEVELOPING.md's "Declaration emit of an exported contract fails when pnpm installed the ORM packages", and `scripts/check-application.mjs` checks it in a real install.
+ * The ORM packages are resolved through the links pnpm gives this package (`preserveSymlinks`), which is how TypeScript sees them when they are reachable from the application's own `node_modules`. Under pnpm's default layout an application does not have that, and declaration emit fails for a contract with a `bm25` index: that gap is DEVELOPING.md's "Declaration emit of a contract with a `bm25` index fails when pnpm installed the ORM packages", and `scripts/check-application.mjs` checks it in a real install.
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';

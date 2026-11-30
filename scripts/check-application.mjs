@@ -9,7 +9,7 @@
  * - the lockfile has one copy of each ORM package;
  * - `prisma contract emit` emits a TypeScript contract with a `bm25` index;
  * - `tsc` typechecks a file that imports every entrypoint of this package and the emitted contract;
- * - declaration emit of the exported contract still fails only with TS2742, the gap DEVELOPING.md records ("Declaration emit of an exported contract fails when pnpm installed the ORM packages"), for a contract without this package as well. When the ORM fixes it, this check fails: then require that declaration emit passes, and remove the gap's entry.
+ * - declaration emit passes for an exported contract without this package, and for one with a `bm25` index it still fails only with TS2742 on the index-type module of `@prisma/orm-family-sql`, the gap DEVELOPING.md records ("Declaration emit of a contract with a `bm25` index fails when pnpm installed the ORM packages"). When the ORM fixes it, this check fails: then require that declaration emit passes for both, and remove the gap's entry.
  *
  * The application takes the repository's release-age settings, so it installs the versions the repository does, and its `prisma>@prisma/orm-*` overrides while they exist, because without them the CLI writes the contract in its own copy's older format (DEVELOPING.md, "The `prisma` CLI brings its own copy of the toolchain").
  */
@@ -166,15 +166,16 @@ function must(step, { status, output }) {
   if (status !== 0) throw new Error(`${step} failed:\n${output}`);
 }
 
-/** The declaration-emit errors, by file: the TypeScript error codes and the modules TS2742 names. */
+export const INDEX_TYPES_MODULE = '@prisma/orm-family-sql/contract/index-types';
+
+/** The declaration-emit errors: those of the recorded gap (TS2742 naming the family's index-type module in the contract with a `bm25` index), and every other. */
 export function declarationErrors(output) {
-  const errors = [...output.matchAll(/^(\S+)\(\d+,\d+\): error (TS\d+): (.*)$/gm)].map(
+  const errors = [...output.matchAll(/^(?:(\S+)\(\d+,\d+\): )?error (TS\d+): (.*)$/gm)].map(
     ([, file, code, message]) => ({ file, code, message }),
   );
-  return {
-    other: errors.filter(({ code }) => code !== 'TS2742'),
-    unnameable: errors.filter(({ code }) => code === 'TS2742'),
-  };
+  const inGap = ({ file, code, message }) =>
+    file === 'prisma/contract.ts' && code === 'TS2742' && message.includes(INDEX_TYPES_MODULE);
+  return { other: errors.filter((error) => !inGap(error)), gap: errors.filter(inGap) };
 }
 
 function main() {
@@ -241,16 +242,15 @@ function main() {
     '--project',
     'tsconfig.declaration.json',
   ]);
-  const { other, unnameable } = declarationErrors(declaration.output);
+  const { other, gap } = declarationErrors(declaration.output);
   if (other.length > 0) throw new Error(`Declaration emit failed:\n${declaration.output}`);
-  const filesWithGap = new Set(unnameable.map(({ file }) => file));
-  if (!filesWithGap.has('prisma/plain.ts') || !filesWithGap.has('prisma/contract.ts')) {
+  if (gap.length === 0) {
     throw new Error(
-      `Declaration emit no longer fails with TS2742 in ${['prisma/plain.ts', 'prisma/contract.ts'].filter((file) => !filesWithGap.has(file)).join(' and ')}. If the ORM fixed the gap, require that declaration emit passes here, and remove the gap's entry from DEVELOPING.md.\n${declaration.output}`,
+      `Declaration emit no longer fails with TS2742 on ${INDEX_TYPES_MODULE} in prisma/contract.ts. If the ORM fixed the gap, require that declaration emit passes here, and remove the gap's entry from DEVELOPING.md.\n${declaration.output}`,
     );
   }
   console.error(
-    `The packed package installs into a new application, emits a contract with a bm25 index and typechecks. Declaration emit still fails only with the recorded TS2742 gap (${unnameable.length} errors).`,
+    `The packed package installs into a new application, emits a contract with a bm25 index and typechecks. Declaration emit passes without this package, and fails for the contract with a bm25 index only with the recorded TS2742 gap on ${INDEX_TYPES_MODULE}.`,
   );
 }
 

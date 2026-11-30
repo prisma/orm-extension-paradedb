@@ -26,12 +26,12 @@
   },
   "devDependencies": {
     "@prisma/cli-engine": "catalog:",
-    "@prisma/orm-extension-pgvector": "8.0.0-rc.25-dev.25",
-    "@prisma/orm-family-sql": "8.0.0-rc.25-dev.25",
-    "@prisma/orm-framework": "8.0.0-rc.25-dev.25",
-    "@prisma/orm-postgres": "8.0.0-rc.25-dev.25",
-    "@prisma/orm-target-postgres": "8.0.0-rc.25-dev.25",
-    "@prisma/orm-toolchain": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-extension-pgvector": "8.0.1-dev.15",
+    "@prisma/orm-family-sql": "8.0.1-dev.15",
+    "@prisma/orm-framework": "8.0.1-dev.15",
+    "@prisma/orm-postgres": "8.0.1-dev.15",
+    "@prisma/orm-target-postgres": "8.0.1-dev.15",
+    "@prisma/orm-toolchain": "8.0.1-dev.15",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -44,9 +44,9 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@prisma/orm-family-sql": "8.0.0-rc.25-dev.25",
-    "@prisma/orm-framework": "8.0.0-rc.25-dev.25",
-    "@prisma/orm-toolchain": "8.0.0-rc.25-dev.25",
+    "@prisma/orm-family-sql": "8.0.1-dev.15",
+    "@prisma/orm-framework": "8.0.1-dev.15",
+    "@prisma/orm-toolchain": "8.0.1-dev.15",
     "typescript": ">=5.9"
   },
   "peerDependenciesMeta": {

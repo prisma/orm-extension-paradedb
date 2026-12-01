@@ -83,4 +83,10 @@ describe('reportFailure', () => {
     reportFailure(gh, RUNS.application, RUN);
     deepStrictEqual(calls[1][3], 'compat-application');
   });
+
+  it('keeps the release check in its own label', () => {
+    const { calls, gh } = fakeGh([]);
+    reportFailure(gh, RUNS.release, RUN);
+    deepStrictEqual(calls[1][3], 'compat-release');
+  });
 });

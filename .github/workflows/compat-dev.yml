@@ -5,7 +5,9 @@ name: Compatibility with newer Prisma releases
 #     publishes from every push to its main, so that a break shows up before a release carries it.
 #   - application: the package installed as an application installs it: the ORM's newest release
 #     (before 8.0, its newest release candidate), the newest prisma CLI, and no overrides.
-# A failure opens or updates one issue per run, labelled compat-dev or compat-application.
+#   - release: the package's version under npm's latest tag accepts the ORM's newest release, so a new
+#     release candidate is a prompt to release a version built for it.
+# A failure opens or updates one issue per run, labelled compat-dev, compat-application or compat-release.
 # GitHub turns off a schedule after 60 days without activity in the repository; CONTRIBUTING.md says
 # how to see and undo that.
 
@@ -106,9 +108,27 @@ jobs:
         if: failure()
         run: docker compose logs
 
+  release:
+    name: The published version accepts the newest ORM release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      versions: ${{ steps.check.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The scripts need the yaml package, from the committed lockfile.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Compare the package under latest with the ORM's newest release
+        id: check
+        run: node scripts/check-release-current.mjs
+
   report:
     name: Record failures in issues
-    needs: [dev, application]
+    needs: [dev, application, release]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     permissions:
@@ -132,3 +152,8 @@ jobs:
         env:
           ORM_VERSIONS: ${{ needs.application.outputs.versions }}
         run: node scripts/report-compat-failure.mjs application
+      - name: Open or update the compat-release issue
+        if: ${{ needs.release.result == 'failure' }}
+        env:
+          ORM_VERSIONS: ${{ needs.release.outputs.versions }}
+        run: node scripts/report-compat-failure.mjs release

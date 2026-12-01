@@ -2,7 +2,7 @@
 /**
  * Records a failed nightly compatibility run in one open issue per kind of run: it comments on the oldest open issue with the run's label, or opens one when there is none. Fixing the break and closing the issue is a maintainer's job.
  *
- *   node scripts/report-compat-failure.mjs <dev|application>
+ *   node scripts/report-compat-failure.mjs <dev|application|published>
  *
  * Reads RUN_URL and ORM_VERSIONS from the environment, and uses `gh` with the workflow's token.
  */
@@ -30,15 +30,15 @@ export const RUNS = {
     advice:
       'Before release 8.0 this fails until a release candidate contains what the source needs: then move onto it with the upgrade flow and release a version built for it. From release 8.0, a Prisma release or a `prisma` CLI release broke applications that use this package. Find out which, and report a break of a GA promise on [prisma/orm](https://github.com/prisma/orm/issues).',
   },
-  release: {
-    label: 'compat-release',
+  published: {
+    label: 'compat-published',
     color: 'FBCA04',
-    description: 'The published version does not accept the newest Prisma ORM release',
-    title: 'No published version of the package accepts the newest Prisma ORM release',
-    summary:
-      "The nightly check found that the version under npm's `latest` tag cannot be installed beside the newest Prisma ORM release",
+    description: 'A release of the package is due, or the check could not read the registry',
+    title: 'A release is due: the published version does not accept the newest Prisma ORM release',
+    summary: "The nightly check of the package's version under npm's `latest` tag failed",
+    versionsHeading: 'It compared:',
     advice:
-      'An application on that release cannot install this package. Move onto it with the upgrade flow and release a version built for it (CONTRIBUTING.md, "Making a release"). If the source does not work there yet, the compat-application issue says so.',
+      'The run log says which: either an application on the newest Prisma ORM release cannot install the published version, and the `prisma` CLI is built on that release, so move onto it with the upgrade flow and release it (CONTRIBUTING.md, "Making a release"); or the npm registry could not be read, and the next run will tell.',
   },
 };
 
@@ -54,7 +54,7 @@ export function failureReport(run, { runUrl, ormVersions }) {
   return [
     `${run.summary}: ${runUrl}`,
     '',
-    'It installed:',
+    run.versionsHeading ?? 'It installed:',
     '',
     ...versions.map((version) => `- \`${version}\``),
     '',

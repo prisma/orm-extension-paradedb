@@ -102,6 +102,10 @@ describe('publishedPackageProblems on the 8.0 release candidates', () => {
     deepStrictEqual(problemsOf(manifest(VERSION, VERSION)), []);
   });
 
+  it('accepts a plain release candidate as peer and development dependency', () => {
+    deepStrictEqual(problemsOf(manifest('8.0.0-rc.26', '8.0.0-rc.26')), []);
+  });
+
   it('refuses a missing license, repository, keyword and TypeScript peer', () => {
     deepStrictEqual(
       problemsOf({

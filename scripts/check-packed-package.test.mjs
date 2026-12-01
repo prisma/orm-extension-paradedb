@@ -131,6 +131,19 @@ describe('publishProblems', () => {
       [],
     );
   });
+
+  it('accepts one exact release candidate and no override', () => {
+    deepStrictEqual(
+      publishProblems(
+        {
+          peerDependencies: { '@prisma/orm-framework': '8.0.0-rc.26' },
+          devDependencies: { '@prisma/orm-framework': '8.0.0-rc.26' },
+        },
+        {},
+      ),
+      [],
+    );
+  });
 });
 
 describe('versionProblems', () => {

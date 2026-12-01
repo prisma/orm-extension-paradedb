@@ -3,11 +3,10 @@
  * The publish workflow's decisions, in one place so that they are tested: whether a run releases, under which npm dist-tag, the release notes from `CHANGELOG.md`, and the GitHub release.
  *
  *   node scripts/release.mjs plan                       writes version, tag, prerelease, release and dry-run to $GITHUB_OUTPUT
- *   node scripts/release.mjs version-changed <commit>   writes changed=true when the package's version differs from the one at <commit>
  *   node scripts/release.mjs notes <version> <file>     writes the changelog's section for the version to the file
  *   node scripts/release.mjs github-release <version> <notes file> <prerelease>
  *
- * `plan` reads its event from the environment: EVENT_NAME, DRY_RUN (the dispatch input), REF and PUSH_BEFORE (the commit `main` was on before the push).
+ * `plan` reads its event from the environment: EVENT_NAME, DRY_RUN (the dispatch input), REF and BASE (the commit the version is compared with: the one `main` was on before the push, or a pull request's base). It reads the registry only when the run releases.
  *
  * `notes` and `github-release` import nothing that needs an install, so the release job runs them without one.
  */
@@ -25,8 +24,20 @@ const LEVELS = ['ea', 'preview', 'rc'];
 /** A refusal the workflow shows as one error annotation. */
 export class Refusal extends Error {}
 
-/** The version's maturity level: `ga` for a plain version, else its level word. Anything else, such as a development build, is never published. */
+/** The package's version on `main` until the first release. It is never released. */
+export const UNRELEASED_VERSION = '0.0.0-unreleased';
+
+export function isUnreleasedVersion(version) {
+  return version === UNRELEASED_VERSION;
+}
+
+/** The version's maturity level: `ga` for a plain version, else its level word. Anything else is never published. */
 export function levelOf(version) {
+  if (isUnreleasedVersion(version)) {
+    throw new Refusal(
+      `${version} is the version main holds until the first release, and is never released. Raise the package's version to <version>-<ea|preview|rc>.<n> or a plain version to release it`,
+    );
+  }
   const parsed = parseVersion(version);
   if (parsed === null) throw new Refusal(`${version} is not a version`);
   if (parsed.prerelease.length === 0) return 'ga';
@@ -69,6 +80,11 @@ export function versionChanged(before, after) {
   return before === null || before !== after;
 }
 
+/** Whether a change from `before` to `after` releases `after`: it changed, and is not the unreleased version. */
+export function releasesVersion(before, after) {
+  return versionChanged(before, after) && !isUnreleasedVersion(after);
+}
+
 /** The body of the `## <version>` section of a changelog, without its heading. `null` when there is no such section or it is empty. */
 export function changelogSection(changelog, version) {
   const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -82,22 +98,21 @@ export function changelogSection(changelog, version) {
   return body === '' ? null : body;
 }
 
-/** The publish workflow's plan for one run. Refuses a real publish outside `main`. */
+/**
+ * The publish workflow's plan for one run. A pull request is planned as a dry run of the push its merge would cause. `registry()` returns the registry's versions and is called only when the run releases. Refuses a real publish outside `main`.
+ */
 export function planRelease({ eventName, dryRunInput, ref, version, versionBefore, registry }) {
-  const dryRun = eventName === 'workflow_dispatch' && dryRunInput !== 'false';
+  const dryRun =
+    eventName === 'pull_request' || (eventName === 'workflow_dispatch' && dryRunInput !== 'false');
   if (!dryRun && ref !== 'refs/heads/main') {
     throw new Refusal(
       `A real publish runs only from main, not ${ref}. Dispatch from main, or with dry-run on`,
     );
   }
-  const release = eventName === 'workflow_dispatch' || versionChanged(versionBefore, version);
-  return {
-    version,
-    tag: distTagFor(version, registry),
-    prerelease: levelOf(version) !== 'ga',
-    release,
-    dryRun,
-  };
+  const release = eventName === 'workflow_dispatch' || releasesVersion(versionBefore, version);
+  if (!release) return { version, tag: '', prerelease: false, release, dryRun };
+  const prerelease = levelOf(version) !== 'ga';
+  return { version, tag: distTagFor(version, registry()), prerelease, release, dryRun };
 }
 
 /**
@@ -139,8 +154,8 @@ async function plan() {
     dryRunInput: process.env.DRY_RUN,
     ref: process.env.REF,
     version: manifest.version,
-    versionBefore: readVersionAt(process.env.PUSH_BEFORE, `${directory}/package.json`),
-    registry: registryVersions(manifest.name),
+    versionBefore: readVersionAt(process.env.BASE, `${directory}/package.json`),
+    registry: () => registryVersions(manifest.name),
   });
   writeOutputs({
     version: result.version,
@@ -149,12 +164,6 @@ async function plan() {
     release: result.release,
     'dry-run': result.dryRun,
   });
-}
-
-async function versionChangedSince(commit) {
-  const { directory, manifest } = await publishedPackage();
-  const before = readVersionAt(commit, `${directory}/package.json`);
-  writeOutputs({ changed: versionChanged(before, manifest.version), version: manifest.version });
 }
 
 function notes(version, file) {
@@ -186,7 +195,6 @@ function release(version, notesFile, prerelease) {
 
 const COMMANDS = {
   plan,
-  'version-changed': versionChangedSince,
   notes,
   'github-release': release,
 };

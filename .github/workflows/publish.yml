@@ -2,9 +2,13 @@ name: Publish
 
 # Publishes @prisma/orm-extension-paradedb to npm with trusted publishing and provenance.
 #   - A push to main that changes the package's version publishes that version, tags it v<version>,
-#     and creates a GitHub release from the version's CHANGELOG.md section.
-#   - A dispatch is a dry run unless dry-run is set to false. A real dispatch, from main only, makes
-#     the first publish (main already holds its version) and retries a publish that failed.
+#     and creates a GitHub release from the version's CHANGELOG.md section. The version main holds
+#     until the first release, 0.0.0-unreleased, is never released.
+#   - A pull request that changes the package's package.json gets a dry run of the push its merge
+#     would cause: a release pull request runs every check, packs, checks and uploads the tarball
+#     and runs pnpm publish --dry-run; any other pull request plans no release and skips the rest.
+#   - A dispatch is a dry run unless dry-run is set to false. A real dispatch, from main only,
+#     retries a publish that failed before npm had the version.
 # CONTRIBUTING.md describes how a release is made; scripts/release.mjs holds the decisions.
 #
 # The npm publishing identity exists only in the publish job: it runs in the npm-publish environment,
@@ -14,6 +18,8 @@ name: Publish
 on:
   push:
     branches: [main]
+    paths: [packages/orm-extension-paradedb/package.json]
+  pull_request:
     paths: [packages/orm-extension-paradedb/package.json]
   workflow_dispatch:
     inputs:
@@ -25,9 +31,11 @@ on:
 permissions:
   contents: read
 
+# Only a run that can publish joins npm-publish. A dry run has its own group (per pull request, or per
+# hand-started run), so it never waits for or cancels a publish from main.
 concurrency:
-  group: npm-publish
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('npm-publish-dry-run-pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && inputs.dry-run && format('npm-publish-dry-run-{0}', github.run_id) || 'npm-publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:
@@ -43,7 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Reaches github.event.before, where the version before the push is read.
+          # Reaches the commit the version is compared with.
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - name: Install dependencies
@@ -54,7 +62,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           DRY_RUN: ${{ inputs.dry-run }}
           REF: ${{ github.ref }}
-          PUSH_BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/release.mjs plan
 
   checks:
@@ -101,8 +109,9 @@ jobs:
       - name: Publish the checked tarball (dry run)
         if: ${{ needs.plan.outputs.dry-run == 'true' }}
         run: pnpm publish ".pack/prisma-orm-extension-paradedb-$VERSION.tgz" --access public --tag "$DIST_TAG" --no-git-checks --dry-run
+      - name: Refuse an npm that cannot publish with trusted publishing
+        run: node scripts/publish-checks.mjs npm-version
       - name: Hand the checked tarball to the publish job
-        if: ${{ needs.plan.outputs.dry-run != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package

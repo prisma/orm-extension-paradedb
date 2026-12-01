@@ -145,29 +145,30 @@ If the flow gets something wrong for this repository, fix the flow in the ORM re
 
 ## Making a release
 
-A release is a pull request that raises the package's `version`. When it merges, the `Publish` workflow (`.github/workflows/publish.yml`) publishes that version to npm, tags the commit `v<version>`, and creates a GitHub release. The first release is the one exception, described below.
+A release is a pull request that raises the package's `version`. When it merges, the `Publish` workflow (`.github/workflows/publish.yml`) publishes that version to npm, tags the commit `v<version>`, and creates a GitHub release. A release, and its dry run, need no workflow started by hand; only some repairs of a publish that failed part-way do.
 
 1. Choose the version. It takes the major and minor of the first Prisma ORM release it works with, and the package's own level suffix (`ea`, `preview` or `rc`) while the package is below Generally Available: `8.0.1-ea.0` is the first, for release 8.0. A fix within a release raises the counter, as in `8.0.1-ea.1`. The [Prisma ORM's versioning page](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#for-extension-authors) explains the numbers.
 2. In one pull request, set `version` in `packages/orm-extension-paradedb/package.json`, and in [`CHANGELOG.md`](./CHANGELOG.md) move the entries under `Unreleased` to a new heading `## <version>` below it.
-3. CI's `Release Checks` job runs the publish workflow's refusals on that pull request, so a missing changelog section or a tarball npm must not get shows up in review. The publish refuses when the changelog has no section for the version, when the version does not sort above every version npm has (so it is not published already), when an `@prisma/orm-*` entry names a development build, or while `pnpm-workspace.yaml` overrides the `prisma` CLI's dependencies. Each refusal is its own error annotation in the run, and says what to change.
+3. Two runs check that pull request before it merges. CI's `Release Checks` job makes every refusal the publish can make before it publishes, inside the required `CI` check, so a refusal blocks the merge. Two checks can only happen in the real publish: that it runs from `main`, and that npm shows the version's provenance afterwards. The `Publish` workflow itself also runs, as a dry run of the merge (see [Dry runs](#dry-runs)). Each refusal is its own error annotation in the run, and says what to change. The refusals:
+   - The plan refuses to release a version that is neither a plain version nor `<version>-<ea|preview|rc>.<n>`. It also refuses a version below GA in a major that already has a GA version (see the dist-tag below).
+   - The changelog must have a section for the version.
+   - The version must sort above every version npm has, so that it is not published already.
+   - No `@prisma/orm-*` entry may name a development build, and `pnpm-workspace.yaml` may not override the `prisma` CLI's dependencies.
+   - `pnpm publish --dry-run` must accept the tarball, and npm must be new enough for trusted publishing.
 4. Merge it. The workflow runs every check from `ci.yml` on the merged commit, packs and checks the tarball, publishes that tarball, checks that npm shows its provenance, and then tags the commit and creates the GitHub release.
 
 ### The first release, `8.0.1-ea.0`
 
-`main` already holds the version `8.0.1-ea.0`, so the release-day pull request (peers `^8.0.1`, the `prisma` CLI on the same toolchain, no overrides, the changelog's `## 8.0.1-ea.0` section) does not raise it, and its merge publishes nothing. Before merging it, dispatch a dry run from its branch, which must pass. After it merges, publish by hand from `main` with dry run off:
+Until the first release, `main` holds the version `0.0.0-unreleased`, which is never released: a pull request that keeps it releases nothing, and its `Release Checks` and the `Publish` dry run have nothing to check.
 
-```bash
-gh workflow run publish.yml --repo prisma/orm-extension-paradedb --ref main -f dry-run=false
-```
+The release-day pull request is an ordinary release. It changes the version to `8.0.1-ea.0`, moves every `@prisma/orm-*` entry to release 8.0 with peers `^8.0.1`, moves the `prisma` CLI to a release on the same toolchain, deletes the CLI overrides, and moves the changelog's `Unreleased` entries under `## 8.0.1-ea.0`. Its `Release Checks` and `Publish` dry run must pass, and its merge publishes.
 
-Then retire what the Prisma ORM repository published under this name. Mark its release candidates as deprecated, and remove its `dev` dist-tag, which points at an old development build:
+Once npm has `8.0.1-ea.0`, retire what the Prisma ORM repository published under this name. Mark its release candidates as deprecated, and remove its `dev` dist-tag, which points at an old development build:
 
 ```bash
 npm deprecate "@prisma/orm-extension-paradedb@>=8.0.0-rc.0 <8.0.0" "This release candidate is no longer maintained. The ParadeDB extension is now published from https://github.com/prisma/orm-extension-paradedb; see its release notes for what to install."
 npm dist-tag rm @prisma/orm-extension-paradedb dev
 ```
-
-Every later release raises the version and publishes on its merge.
 
 ### The dist-tag
 
@@ -175,13 +176,15 @@ The workflow picks the npm dist-tag from the version, by the ORM's rules: `lates
 
 ### Dry runs
 
-To check the machinery without publishing, run the workflow by hand from any branch: `gh workflow run publish.yml --ref <branch> -f dry-run=true`, or **Run workflow** on the Actions tab, where dry run is on by default. A dry run runs every check and `pnpm publish --dry-run` on the checked tarball, and publishes, tags and releases nothing. When one of the refusals above applies, it still shows what would be published, then fails with one error annotation per refusal. Until release 8.0 every dry run fails that way, because the package is pinned to an ORM development build with CLI overrides ([`DEVELOPING.md`](./DEVELOPING.md#the-orm-packages-are-pinned-to-a-development-build)).
+A pull request that changes the package's `package.json` starts the `Publish` workflow as a dry run of the push its merge would cause. When the pull request releases a version, the dry run runs every check from `ci.yml`, packs and checks the tarball, runs `pnpm publish --dry-run` on it, checks npm's version, and uploads the tarball as the publish job would receive it. It publishes, tags and releases nothing: the publish and release jobs never run on a pull request. A refusal of the version itself (its form, a version below GA in a major that has a GA version, or `0.0.0-unreleased`) fails the plan step, and nothing further runs. Any other refusal still lets the dry run show what would be published, then fails it with one error annotation per refusal. A pull request that releases nothing gets a passing plan and nothing else.
 
-A dry run does not exercise trusted publishing, provenance, or the tag and GitHub release: npm's dry run neither asks GitHub for the identity nor signs anything. The real publish is the first to use them. The publish job therefore refuses an npm older than 11.5.1, which trusted publishing needs, and after publishing fails when npm does not show a provenance statement for the version.
+A dry run can also be started by hand from any branch, to check the machinery without a release pull request: `gh workflow run publish.yml --ref <branch> -f dry-run=true`, or **Run workflow** on the Actions tab, where dry run is on by default. Started from a branch that holds `0.0.0-unreleased`, it refuses at its first step, because that version is never released.
+
+A dry run does not exercise trusted publishing, provenance, or the tag and GitHub release: npm's dry run neither asks GitHub for the identity nor signs anything. The real publish is the first to use them. The pack job and the publish job therefore refuse an npm older than 11.5.1, which trusted publishing needs, and after publishing fails when npm does not show a provenance statement for the version.
 
 ### When a publish fails part-way
 
-- **Before npm has the version:** fix the cause on `main`, then run the workflow by hand from `main` with dry run off.
+- **Before npm has the version:** fix the cause in a pull request that also raises the version's counter (for example `8.0.1-ea.0` to `8.0.1-ea.1`) and renames its changelog section to match. Its merge publishes the new version. Or fix the cause on `main` without raising the version, then run the workflow by hand from `main` with dry run off.
 - **npm has the version, but the tag or GitHub release is missing:** open the failed run and use **Re-run failed jobs**. Only the `Tag and GitHub release` job runs again; it creates the release, or brings an existing one's notes and pre-release flag up to date. A new dispatch would refuse, because npm already has the version.
 
 A real publish runs only from `main`. The workflow refuses any other branch, and so does GitHub: only the publish job holds the npm publishing identity, and it runs in the `npm-publish` environment, which only `main` may use and which npm's trusted publisher names ([`DEVELOPING.md`](./DEVELOPING.md#publishing)).

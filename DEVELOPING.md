@@ -119,7 +119,7 @@ The ORM repository checks every extension it ships against rules a pack author d
 
 ### The ORM packages are pinned to a development build
 
-The source moved here from the ORM repository's `main` branch, which is ahead of the newest release candidate, `8.0.0-rc.25`. It imports `postgres15` and `postgresDriver` from `@prisma/orm-postgres/config`, which that release does not export, and its contract and migration files are in the newer file format, which that release's toolchain does not write. Its contract, migrations and head ref also carry the hashes that `main` computes since prisma/orm#31203, which no release candidate reads. So the packages are pinned to a build of `main` published under the `dev` tag, today `8.0.1-dev.33`.
+The source moved here from the ORM repository's `main` branch, which is ahead of the newest release candidate, `8.0.0-rc.25`. It imports `postgres15` and `postgresDriver` from `@prisma/orm-postgres/config`, which that release does not export, and its contract and migration files are in the newer file format, which that release's toolchain does not write. Its contract, migrations and head ref also carry the hashes that `main` computes since prisma/orm#31203, which no release candidate reads. So the packages are pinned to a build of `main` published under the `dev` tag, today `8.0.1-dev.37`.
 
 The way off it:
 

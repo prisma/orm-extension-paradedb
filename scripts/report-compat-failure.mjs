@@ -34,11 +34,12 @@ export const RUNS = {
     label: 'compat-published',
     color: 'FBCA04',
     description: 'A release of the package is due, or the check could not read the registry',
-    title: 'A release is due: the published version does not accept the newest Prisma ORM release',
+    title:
+      'A release is due: the prisma CLI is built on a Prisma ORM release the published version does not accept',
     summary: "The nightly check of the package's version under npm's `latest` tag failed",
     versionsHeading: 'It compared:',
     advice:
-      'The run log says which: either an application on the newest Prisma ORM release cannot install the published version, and the `prisma` CLI is built on that release, so move onto it with the upgrade flow and release it (CONTRIBUTING.md, "Making a release"); or the npm registry could not be read, and the next run will tell.',
+      'The run log says which: either the `prisma` CLI is built on a Prisma ORM release that the published version does not accept, so move onto that release with the upgrade flow and release it (CONTRIBUTING.md, "Making a release"); or the npm registry could not be read, and the next run will tell.',
   },
 };
 

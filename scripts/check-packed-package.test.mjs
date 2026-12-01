@@ -162,6 +162,14 @@ describe('versionProblems', () => {
       [1, 1],
     );
   });
+
+  it('accepts the next release candidate above old development builds that sort higher', () => {
+    deepStrictEqual(versionProblems('8.0.0-rc.26', [...published, '8.0.0-rc.9-dev.13']), []);
+  });
+
+  it('refuses a development build that is already published', () => {
+    deepStrictEqual(versionProblems('8.0.0-rc.9-dev.13', ['8.0.0-rc.9-dev.13']).length, 1);
+  });
 });
 
 describe('annotated', () => {

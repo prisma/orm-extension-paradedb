@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fails when a release is due: the package's version under npm's `latest` tag cannot be installed beside the Prisma ORM's newest release (before 8.0, its newest release candidate), and the `prisma` CLI under `latest` is built on that release, so the CLI overrides can go and a release is possible.
+ * Fails when a release is due: the `prisma` CLI under npm's `latest` tag is built on an ORM release newer than every one the package's version under `latest` accepts. A release built on the CLI's release is then both needed and possible, because the CLI overrides can go. Also fails when it cannot tell which release the CLI is built on.
  *
  *   node scripts/check-published-version.mjs
  *
@@ -10,6 +10,7 @@
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { viewField } from './registry.mjs';
+import { compareVersions, parseVersion } from './versions.mjs';
 import { publishedPackage } from './workspace.mjs';
 
 const FRAMEWORK = '@prisma/orm-framework';
@@ -39,38 +40,46 @@ export function readRegistry(view, name) {
     published,
     ormLatest: view(`${FRAMEWORK}@latest`, 'version'),
     cliToolchain: view(`${CLI}@latest`, 'dependencies')?.[TOOLCHAIN],
-    accepts: (spec, candidate) =>
-      [view(`${FRAMEWORK}@${spec}`, 'version')].flat().includes(candidate),
+    accepted: (spec) => [view(`${FRAMEWORK}@${spec}`, 'version') ?? []].flat(),
   };
 }
 
-/** Whether a release is due, and why. */
-export function releaseDue({ name, published, ormLatest, cliToolchain, accepts }) {
+/** Whether a release is due, and why. `accepted(spec)` lists the ORM versions a dependency spec accepts. */
+export function releaseDue({ name, published, ormLatest, cliToolchain, accepted }) {
+  const target = parseVersion(cliToolchain ?? '');
+  if (target === null) {
+    return {
+      due: true,
+      reason: `cannot tell which release the prisma CLI is built on: prisma@latest names ${TOOLCHAIN}@${cliToolchain}. Read its dependencies and update this check`,
+    };
+  }
   if (published === undefined) {
     return {
       due: true,
-      reason: `${name} has no version under latest. Release one built for ${FRAMEWORK}@${ormLatest}`,
+      reason: `${name} has no version under latest. Release one built for ${cliToolchain}`,
     };
   }
   const at = `${name}@${published.version}`;
   if (published.ormSpec === undefined) {
     return {
       due: true,
-      reason: `${at} names no ${FRAMEWORK}. Release a version built for ${FRAMEWORK}@${ormLatest}`,
+      reason: `${at} names no ${FRAMEWORK}. Release a version built for ${cliToolchain}`,
     };
   }
-  if (accepts(published.ormSpec, ormLatest)) {
-    return { due: false, reason: `${at} accepts ${FRAMEWORK}@${ormLatest}` };
-  }
-  if (cliToolchain !== ormLatest) {
+  const newestAccepted = accepted(published.ormSpec)
+    .map(parseVersion)
+    .filter((version) => version !== null)
+    .sort(compareVersions)
+    .at(-1);
+  if (newestAccepted === undefined || compareVersions(target, newestAccepted) > 0) {
     return {
-      due: false,
-      reason: `${at} does not accept ${FRAMEWORK}@${ormLatest}, but the prisma CLI under latest is built on ${cliToolchain}, so no release is possible yet`,
+      due: true,
+      reason: `${at} requires ${FRAMEWORK}@${published.ormSpec}, and the prisma CLI under latest is built on ${cliToolchain} (the newest ORM release is ${ormLatest}). Move onto ${cliToolchain} with the upgrade flow and release it (CONTRIBUTING.md, "Making a release")`,
     };
   }
   return {
-    due: true,
-    reason: `${at} requires ${FRAMEWORK}@${published.ormSpec}, so an application on ${FRAMEWORK}@${ormLatest} cannot install it, and the prisma CLI under latest is built on ${ormLatest}. Move onto ${ormLatest} with the upgrade flow and release it (CONTRIBUTING.md, "Making a release")`,
+    due: false,
+    reason: `${at} requires ${FRAMEWORK}@${published.ormSpec}, and the prisma CLI under latest is built on ${cliToolchain}, so no newer release is possible yet (the newest ORM release is ${ormLatest})`,
   };
 }
 

@@ -2,8 +2,6 @@ import { deepStrictEqual, match } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ormSpecOf, readRegistry, releaseDue } from './check-published-version.mjs';
 
-const exactly = (spec, version) => spec === version;
-
 describe('ormSpecOf', () => {
   it('reads the framework peer', () => {
     deepStrictEqual(
@@ -40,44 +38,52 @@ describe('releaseDue', () => {
     published: { version: '8.0.0-rc.26', ormSpec: '8.0.0-rc.26' },
     ormLatest: '8.0.0-rc.26',
     cliToolchain: '8.0.0-rc.26',
-    accepts: exactly,
+    accepted: (spec) => [spec],
     ...overrides,
   });
 
-  it('is not due when the published version accepts the newest ORM release', () => {
-    deepStrictEqual(releaseDue(state({})), {
-      due: false,
-      reason: 'pkg@8.0.0-rc.26 accepts @prisma/orm-framework@8.0.0-rc.26',
-    });
+  it('is not due when the published version accepts the toolchain the CLI is built on', () => {
+    deepStrictEqual(releaseDue(state({})).due, false);
   });
 
-  it('is due when a newer release candidate has a CLI built on it', () => {
+  it('is due when the CLI is built on a newer release candidate', () => {
     const result = releaseDue(state({ ormLatest: '8.0.0-rc.27', cliToolchain: '8.0.0-rc.27' }));
     deepStrictEqual(result.due, true);
-    match(
-      result.reason,
-      /pkg@8\.0\.0-rc\.26 requires @prisma\/orm-framework@8\.0\.0-rc\.26.*8\.0\.0-rc\.27/,
-    );
+    match(result.reason, /pkg@8\.0\.0-rc\.26 .*8\.0\.0-rc\.27/);
   });
 
-  it('is not due while the CLI is built on an older release', () => {
-    const result = releaseDue(state({ ormLatest: '8.0.0-rc.27', cliToolchain: '8.0.0-rc.26' }));
+  it('is due for the CLI toolchain when the ORM is already further ahead', () => {
+    const result = releaseDue(state({ ormLatest: '8.0.0-rc.28', cliToolchain: '8.0.0-rc.27' }));
+    deepStrictEqual(result.due, true);
+    match(result.reason, /Move onto 8\.0\.0-rc\.27/);
+  });
+
+  it('is not due while the CLI is built on an older release than the published one', () => {
+    const result = releaseDue(state({ ormLatest: '8.0.0-rc.27', cliToolchain: '8.0.0-rc.25' }));
     deepStrictEqual(result.due, false);
-    match(result.reason, /prisma CLI under latest is built on 8\.0\.0-rc\.26/);
+    match(result.reason, /built on 8\.0\.0-rc\.25/);
   });
 
-  it('is not due when a range accepts the newest release', () => {
+  it('is not due when a range accepts the CLI toolchain', () => {
     deepStrictEqual(
       releaseDue(
         state({
           published: { version: '8.0.1-ea.0', ormSpec: '^8.0.1' },
           ormLatest: '8.0.2',
           cliToolchain: '8.0.2',
-          accepts: () => true,
+          accepted: () => ['8.0.1', '8.0.2'],
         }),
       ).due,
       false,
     );
+  });
+
+  it('fails when the CLI names no plain toolchain version', () => {
+    for (const cliToolchain of [undefined, '^8.0.1']) {
+      const result = releaseDue(state({ cliToolchain }));
+      deepStrictEqual(result.due, true);
+      match(result.reason, /cannot tell which release the prisma CLI is built on/);
+    }
   });
 
   it('is due when nothing is published', () => {
@@ -106,7 +112,7 @@ describe('readRegistry', () => {
   const view = (specifier, field) => registry[`${specifier} ${field}`];
 
   it('reads the published version, the newest ORM release and the CLI toolchain under latest', () => {
-    const { accepts, ...read } = readRegistry(view, 'pkg');
+    const { accepted, ...read } = readRegistry(view, 'pkg');
     deepStrictEqual(read, {
       name: 'pkg',
       published: { version: '8.0.0-rc.25', ormSpec: '8.0.0-rc.25' },
@@ -114,12 +120,8 @@ describe('readRegistry', () => {
       cliToolchain: '8.0.0-rc.26',
     });
     deepStrictEqual(
-      [
-        accepts('8.0.0-rc.25', '8.0.0-rc.26'),
-        accepts('8.0.0-rc.25', '8.0.0-rc.25'),
-        accepts('^8.0.1', '8.0.2'),
-      ],
-      [false, true, true],
+      [accepted('8.0.0-rc.25'), accepted('^8.0.1'), accepted('^9.0.0')],
+      [['8.0.0-rc.25'], ['8.0.1', '8.0.2'], []],
     );
   });
 

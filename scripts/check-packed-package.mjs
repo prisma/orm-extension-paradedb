@@ -99,10 +99,21 @@ function containsDeclarations(directory, depth = 0) {
 }
 
 /** The version must sort above every version the registry has, so that the update tools users run offer it, and must not be published already. */
+/** A development build, such as `8.0.0-rc.9-dev.13`, which the Prisma ORM repository published under the `dev` tag. Its `9-dev` identifier sorts above every number, so such a build sorts above every later release candidate, and the order check leaves it out. */
+function isDevelopmentBuild(version) {
+  return version.includes('-dev.');
+}
+
 export function versionProblems(version, registryVersions) {
   const mine = parseVersion(version);
   if (mine === null) return [`version ${version} is not a version`];
+  if (registryVersions.includes(version)) {
+    return [
+      `version ${version} is published already. Raise the version in the package's package.json`,
+    ];
+  }
   const higher = registryVersions
+    .filter((published) => !isDevelopmentBuild(published))
     .map((published) => ({ published, parsed: parseVersion(published) }))
     .filter(({ parsed }) => parsed !== null && compareVersions(parsed, mine) >= 0)
     .map(({ published }) => published);

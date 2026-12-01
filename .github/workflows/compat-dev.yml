@@ -1,12 +1,12 @@
 name: Compatibility with newer Prisma releases
 
-# Nightly, two runs:
+# Nightly, three runs:
 #   - dev: the package against the newest Prisma ORM packages under the dev dist-tag, which the ORM
 #     publishes from every push to its main, so that a break shows up before a release carries it.
 #   - application: the package installed as an application installs it: the ORM's newest release
 #     (before 8.0, its newest release candidate), the newest prisma CLI, and no overrides.
-#   - published: whether a release is due, because the package's version under npm's latest tag does not
-#     accept the ORM's newest release and the newest prisma CLI is built on that release.
+#   - published: whether a release is due, because the newest prisma CLI is built on an ORM release newer
+#     than every one the package's version under the latest tag accepts.
 # A failure opens or updates one issue per run, labelled compat-dev, compat-application or compat-published.
 # GitHub turns off a schedule after 60 days without activity in the repository; CONTRIBUTING.md says
 # how to see and undo that.

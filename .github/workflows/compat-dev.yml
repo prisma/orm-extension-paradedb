@@ -1,11 +1,13 @@
 name: Compatibility with newer Prisma releases
 
-# Nightly, two runs:
+# Nightly, three runs:
 #   - dev: the package against the newest Prisma ORM packages under the dev dist-tag, which the ORM
 #     publishes from every push to its main, so that a break shows up before a release carries it.
 #   - application: the package installed as an application installs it: the ORM's newest release
 #     (before 8.0, its newest release candidate), the newest prisma CLI, and no overrides.
-# A failure opens or updates one issue per run, labelled compat-dev or compat-application.
+#   - published: whether a release is due, because the newest prisma CLI is built on an ORM release newer
+#     than every one the package's version under the latest tag accepts.
+# A failure opens or updates one issue per run, labelled compat-dev, compat-application or compat-published.
 # GitHub turns off a schedule after 60 days without activity in the repository; CONTRIBUTING.md says
 # how to see and undo that.
 
@@ -106,9 +108,27 @@ jobs:
         if: failure()
         run: docker compose logs
 
+  published:
+    name: Whether a release is due
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      versions: ${{ steps.check.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The scripts need the yaml package, from the committed lockfile.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Compare the package under latest with the ORM's newest release and the newest prisma CLI
+        id: check
+        run: node scripts/check-published-version.mjs
+
   report:
     name: Record failures in issues
-    needs: [dev, application]
+    needs: [dev, application, published]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     permissions:
@@ -132,3 +152,8 @@ jobs:
         env:
           ORM_VERSIONS: ${{ needs.application.outputs.versions }}
         run: node scripts/report-compat-failure.mjs application
+      - name: Open or update the compat-published issue
+        if: ${{ needs.published.result == 'failure' }}
+        env:
+          ORM_VERSIONS: ${{ needs.published.outputs.versions }}
+        run: node scripts/report-compat-failure.mjs published

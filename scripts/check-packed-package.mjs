@@ -6,7 +6,7 @@
  * - every `exports` target is in the tarball;
  * - every package that the shipped JavaScript and declaration files import is in `dependencies` or `peerDependencies` (an application never installs `devDependencies`), and one without types of its own has its `@types/*` package there too.
  *
- * With `--for-publish`, it also refuses what must never reach npm: an `@prisma/orm-*` entry that names a development build (`-dev.`); any override of the `prisma` CLI's dependencies in `pnpm-workspace.yaml`, which an application installing the package would not have; and a version that does not sort above every version the registry already has for the package. The publish workflow runs it so.
+ * With `--for-publish`, it also refuses what must never reach npm: an `@prisma/orm-*` entry that names a development build (`-dev.`); any override of the `prisma` CLI's dependencies in `pnpm-workspace.yaml`, which an application installing the package would not have; before release 8.0, a version that differs from the release candidate its peers name; and a version that is published already, or that does not sort above every version the registry has for the package apart from development builds. The publish workflow runs it so.
  *
  * Run it after `pnpm build`. The tarballs go to `.pack/`, which git ignores.
  */
@@ -98,11 +98,22 @@ function containsDeclarations(directory, depth = 0) {
   });
 }
 
-/** The version must sort above every version the registry has, so that the update tools users run offer it, and must not be published already. */
+/** A development build, such as `8.0.0-rc.9-dev.13`, which the Prisma ORM repository published under the `dev` tag. Its `9-dev` identifier sorts above every number, so such a build sorts above every later release candidate, and the order check leaves it out. */
+function isDevelopmentBuild(version) {
+  return version.includes('-dev.');
+}
+
+/** The version must not be published already, and must sort above every version the registry has apart from development builds, so that the update tools users run offer it. */
 export function versionProblems(version, registryVersions) {
   const mine = parseVersion(version);
   if (mine === null) return [`version ${version} is not a version`];
+  if (registryVersions.includes(version)) {
+    return [
+      `version ${version} is published already. Raise the version in the package's package.json`,
+    ];
+  }
   const higher = registryVersions
+    .filter((published) => !isDevelopmentBuild(published))
     .map((published) => ({ published, parsed: parseVersion(published) }))
     .filter(({ parsed }) => parsed !== null && compareVersions(parsed, mine) >= 0)
     .map(({ published }) => published);
@@ -129,7 +140,20 @@ export function publishProblems(manifest, overrides) {
       );
     }
   }
-  return problems;
+  return [...problems, ...releaseCandidateVersionProblems(manifest)];
+}
+
+/** Before release 8.0 the version is the ORM release candidate it is built for, because an application lists every Prisma package at that one version and picks this one by its number. */
+export function releaseCandidateVersionProblems(manifest) {
+  if (!/^8\.0\.0-rc\.\d+$/.test(manifest.version ?? '')) return [];
+  const mismatched = Object.entries(manifest.peerDependencies ?? {}).filter(
+    ([name, spec]) => name.startsWith('@prisma/orm-') && spec !== manifest.version,
+  );
+  return mismatched.length === 0
+    ? []
+    : [
+        `version ${manifest.version} must equal the release candidate its peers name (${mismatched.map(([name, spec]) => `${name}@${spec}`).join(', ')}): an application lists every Prisma package at one version`,
+      ];
 }
 
 /** Packs the package in `directory` into `packDirectory` and returns the tarball's path, its file list and its manifest. */

@@ -4,7 +4,7 @@ BM25 full-text search for Prisma ORM 8 on PostgreSQL, powered by [ParadeDB](http
 
 The extension adds a `bm25` index type to your contract and ParadeDB's search operators and functions to your queries. Its own migrations install `pg_search` in your database.
 
-> **Maturity level: Early Access.** Any release may change it. Its versions follow Prisma's release numbers, from `8.0.1-ea.0` for Prisma release 8.0: write `~8.0.1-ea.0`. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
+> **Maturity level: Early Access.** Any release may change it. Until Prisma 8.0, its versions are Prisma's release candidates: write the same exact version as your other Prisma packages, such as `8.0.0-rc.26`. If a release candidate has no version of this package yet, stay on the last one that has. From Prisma 8.0 its versions are `8.0.1-ea.N`: write `~8.0.1-ea.0`. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
 
 ## Install
 

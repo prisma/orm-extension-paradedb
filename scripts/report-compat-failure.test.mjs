@@ -83,4 +83,11 @@ describe('reportFailure', () => {
     reportFailure(gh, RUNS.application, RUN);
     deepStrictEqual(calls[1][3], 'compat-application');
   });
+
+  it('keeps the published check in its own label, and heads its versions as compared', () => {
+    const { calls, gh } = fakeGh([]);
+    reportFailure(gh, RUNS.published, RUN);
+    deepStrictEqual(calls[1][3], 'compat-published');
+    deepStrictEqual(failureReport(RUNS.published, RUN).includes('It compared:'), true);
+  });
 });

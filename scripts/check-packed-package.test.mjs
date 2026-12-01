@@ -132,6 +132,22 @@ describe('publishProblems', () => {
     );
   });
 
+  it('refuses a release-candidate version that differs from the release candidate its peers name', () => {
+    deepStrictEqual(
+      [
+        publishProblems(
+          { version: '8.0.0-rc.26', peerDependencies: { '@prisma/orm-framework': '8.0.0-rc.26' } },
+          {},
+        ),
+        publishProblems(
+          { version: '8.0.0-rc.27', peerDependencies: { '@prisma/orm-framework': '8.0.0-rc.26' } },
+          {},
+        ).length,
+      ],
+      [[], 1],
+    );
+  });
+
   it('accepts one exact release candidate and no override', () => {
     deepStrictEqual(
       publishProblems(

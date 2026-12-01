@@ -106,20 +106,6 @@ describe('publishedPackageProblems on the 8.0 release candidates', () => {
     deepStrictEqual(problemsOf(manifest('8.0.0-rc.26', '8.0.0-rc.26')), []);
   });
 
-  it('accepts a version that equals the release candidate its peers name', () => {
-    deepStrictEqual(
-      problemsOf(manifest('8.0.0-rc.26', '8.0.0-rc.26', { version: '8.0.0-rc.26' })),
-      [],
-    );
-  });
-
-  it('refuses a release-candidate version that differs from the release candidate its peers name', () => {
-    deepStrictEqual(
-      problemsOf(manifest('8.0.0-rc.26', '8.0.0-rc.26', { version: '8.0.0-rc.27' })).length,
-      1,
-    );
-  });
-
   it('refuses a missing license, repository, keyword and TypeScript peer', () => {
     deepStrictEqual(
       problemsOf({

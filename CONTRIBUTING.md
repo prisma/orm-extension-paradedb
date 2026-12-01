@@ -153,8 +153,8 @@ A release is a pull request that raises the package's `version`. When it merges,
    - The plan refuses to release a version that is neither a plain version nor `<version>-<ea|preview|rc>.<n>`. It also refuses a version below GA in a major that already has a GA version (see the dist-tag below).
    - The changelog must have a section for the version.
    - The version must not be published already, and must sort above every version npm has apart from development builds. The old development builds such as `8.0.0-rc.9-dev.13` sort above every later release candidate, so they are left out of the order.
-   - Before release 8.0 the version must equal the release candidate its peers name.
    - No `@prisma/orm-*` entry may name a development build, and `pnpm-workspace.yaml` may not override the `prisma` CLI's dependencies.
+   - Before release 8.0 the version must equal the release candidate its peers name. Only a release checks this, so a pull request that moves the peers without releasing passes.
    - `pnpm publish --dry-run` must accept the tarball, and npm must be new enough for trusted publishing.
 4. Merge it. The workflow runs every check from `ci.yml` on the merged commit, packs and checks the tarball, publishes that tarball, checks that npm shows its provenance, and then tags the commit and creates the GitHub release.
 

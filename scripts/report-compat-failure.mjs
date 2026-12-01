@@ -33,13 +33,13 @@ export const RUNS = {
   published: {
     label: 'compat-published',
     color: 'FBCA04',
-    description: 'A release of the package is due, or the check could not read the registry',
+    description: 'A release of the package is due, or the check could not tell',
     title:
       'A release is due: the prisma CLI is built on a Prisma ORM release the published version does not accept',
     summary: "The nightly check of the package's version under npm's `latest` tag failed",
     versionsHeading: 'It compared:',
     advice:
-      'The run log says which: either the `prisma` CLI is built on a Prisma ORM release that the published version does not accept, so move onto that release with the upgrade flow and release it (CONTRIBUTING.md, "Making a release"); or the npm registry could not be read, and the next run will tell.',
+      'The run log says which: either the `prisma` CLI is built on a Prisma ORM release that the published version does not accept, so move onto that release with the upgrade flow and release it (CONTRIBUTING.md, "Making a release"); or it could not tell which release the `prisma` CLI is built on, because the CLI no longer names one exact `@prisma/orm-toolchain` version, so update `scripts/check-published-version.mjs`; or the npm registry could not be read, and the next run will tell.',
   },
 };
 

@@ -194,20 +194,7 @@ export function publishedPackageProblems(manifest, directory, expectedRepository
   if (!(manifest.keywords ?? []).includes(KEYWORD)) {
     problems.push(`"keywords" must include "${KEYWORD}"`);
   }
-  return [...problems, ...releaseCandidateVersionProblems(manifest), ...ormEntryProblems(manifest)];
-}
-
-/** Before release 8.0 the package's version is the ORM release candidate it is built for, because an application lists every Prisma package at that one version. */
-function releaseCandidateVersionProblems(manifest) {
-  if (!/^8\.0\.0-rc\.\d+$/.test(manifest.version ?? '')) return [];
-  const mismatched = Object.entries(manifest.peerDependencies ?? {}).filter(
-    ([name, spec]) => name.startsWith(ORM_SCOPE) && spec !== manifest.version,
-  );
-  return mismatched.length === 0
-    ? []
-    : [
-        `version ${manifest.version} must equal the release candidate its peers name (${mismatched.map(([name, spec]) => `${name}@${spec}`).join(', ')}): an application lists every Prisma package at one version`,
-      ];
+  return [...problems, ...ormEntryProblems(manifest)];
 }
 
 /**

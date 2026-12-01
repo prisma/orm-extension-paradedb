@@ -145,7 +145,7 @@ The extension is declared without a schema, so it is found through the connectio
 ALTER DATABASE mydb SET search_path TO "$user", public, paradedb;
 ```
 
-`pg_search` requires the `vector` extension. The ParadeDB Docker image installs both in `template1`, so every new database on it has them. On another server, run `CREATE EXTENSION vector;` in the database before `prisma db init`. Composing the pgvector extension does not install it first: extensions' migrations are applied in the order of their names, so `paradedb` runs before `pgvector`. A database that already has `pg_search` needs no migration: `prisma db sign` checks that it is installed and records the extension's marker.
+`pg_search` requires the `vector` extension. The ParadeDB Docker image installs both in `template1`, so every new database on it has them. On another server, run `CREATE EXTENSION vector;` in the database before `prisma db init`. Composing the pgvector extension does not install it first: extensions' migrations are applied in the order of their names, so `paradedb` runs before `pgvector`. A database that already has `pg_search` needs no migration: `prisma db sign` checks that it is installed and records the extension's contract signature.
 
 ## Entrypoints
 

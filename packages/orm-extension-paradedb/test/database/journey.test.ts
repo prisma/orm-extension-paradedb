@@ -95,7 +95,7 @@ async function appliedMigrations(project: Project): Promise<readonly string[]> {
   return result.rows.map((row) => row.migration_name);
 }
 
-async function marker(project: Project) {
+async function signature(project: Project) {
   const result = await query(
     project,
     'SELECT core_hash, invariants FROM prisma.signatures WHERE space = $1',
@@ -134,7 +134,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
 
         await prisma(project, ['db', 'init']);
 
-        expect(await marker(project)).toEqual([{ hash: headHash, invariants: [] }]);
+        expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
         await prisma(project, ['db', 'verify', '--strict']);
       });
     },
@@ -151,7 +151,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
           await prisma(project, ['db', 'init']);
 
           expect(await extensionSchemas(project)).toMatchObject({ pg_search: 'paradedb' });
-          expect(await marker(project)).toEqual([{ hash: headHash, invariants: [] }]);
+          expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
           await prisma(project, ['db', 'verify', '--strict']);
         },
         { template: 'template0' },
@@ -199,14 +199,14 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
   );
 
   it(
-    'signs a database that has pg_search and no marker, which then verifies strictly',
+    'signs a database that has pg_search and no contract signature, which then verifies strictly',
     async () => {
       await withProject(async (project) => {
         await createApplicationTable(project);
 
         await prisma(project, ['db', 'sign']);
 
-        expect(await marker(project)).toEqual([{ hash: headHash, invariants: [] }]);
+        expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
         await prisma(project, ['db', 'verify', '--strict']);
       });
     },
@@ -221,7 +221,9 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
 
         await prisma(project, ['db', 'migrate']);
 
-        expect(await marker(project)).toEqual([{ hash: headHash, invariants: [oldHeadInvariant] }]);
+        expect(await signature(project)).toEqual([
+          { hash: headHash, invariants: [oldHeadInvariant] },
+        ]);
         expect(await appliedMigrations(project)).toEqual([
           PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
         ]);
@@ -244,7 +246,9 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
         expect(await appliedMigrations(project)).toEqual([
           PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
         ]);
-        expect(await marker(project)).toEqual([{ hash: headHash, invariants: [oldHeadInvariant] }]);
+        expect(await signature(project)).toEqual([
+          { hash: headHash, invariants: [oldHeadInvariant] },
+        ]);
         await prisma(project, ['db', 'verify', '--strict']);
       });
     },
@@ -252,7 +256,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
   );
 
   it(
-    'moves a database whose marker declares pg_search in public to the head with a migration that has no operations',
+    'moves a database whose contract signature declares pg_search in public to the head with a migration that has no operations',
     async () => {
       await withProject(async (project) => {
         await signOnOldHead(project);
@@ -265,7 +269,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
 
         expect(migration(PARADEDB_SEARCH_PATH_MIGRATION_NAME).ops).toEqual([]);
         expect(await appliedMigrations(project)).toEqual([PARADEDB_SEARCH_PATH_MIGRATION_NAME]);
-        expect((await marker(project))[0]?.hash).toBe(headHash);
+        expect((await signature(project))[0]?.hash).toBe(headHash);
         await prisma(project, ['db', 'verify', '--strict']);
       });
     },

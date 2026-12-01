@@ -1,6 +1,6 @@
 import { normalizeSqlStorage } from '@prisma/orm-family-sql/contract/normal-form';
 import {
-  type ContractMarkerRecordLike,
+  type ContractSignatureRecordLike,
   createAggregateContractSpace,
   resolveRecordedPath,
 } from '@prisma/orm-toolchain/migration-tools/aggregate';
@@ -46,11 +46,11 @@ const migrationSpace = createAggregateContractSpace({
   deserializeContract: () => space.contractJson,
 });
 
-function migrationsAppliedFrom(currentMarker: ContractMarkerRecordLike | null) {
+function migrationsAppliedFrom(currentSignature: ContractSignatureRecordLike | null) {
   const outcome = resolveRecordedPath({
     aggregateTargetId: space.contractJson.target,
     space: migrationSpace,
-    currentMarker,
+    currentSignature,
     storageNameOf: (op) => op.id,
     accessChangesOf: () => [],
   });

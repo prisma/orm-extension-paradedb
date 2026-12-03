@@ -18,7 +18,7 @@ catalog:
   arktype: ^2.2.9
   dotenv: ^17.4.2
   pg: 8.22.0
-  prisma: 8.0.0-rc.36
+  prisma: 8.0.0-rc.39
   temporal-polyfill: ^1.0.8
   tsdown: 0.22.14
   tsx: ^4.23.15
@@ -30,18 +30,4 @@ cleanupUnusedCatalogs: true
 
 minimumReleaseAge: 1440
 
-minimumReleaseAgeExclude:
-  - '@prisma/cli-engine'
-  - '@prisma/orm-extension-pgvector'
-  - '@prisma/orm-family-sql'
-  - '@prisma/orm-framework'
-  - '@prisma/orm-postgres'
-  - '@prisma/orm-target-postgres'
-  - '@prisma/orm-toolchain'
-  - prisma
-
 trustPolicy: no-downgrade
-
-overrides:
-  prisma>@prisma/orm-framework: 8.0.1-dev.37
-  prisma>@prisma/orm-toolchain: 8.0.1-dev.37

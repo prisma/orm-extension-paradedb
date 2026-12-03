@@ -91,11 +91,11 @@ describe('releaseDue', () => {
 
 describe('readRegistry', () => {
   const registry = {
-    'pkg@latest version': '8.0.0-rc.25',
-    'pkg@8.0.0-rc.25 peerDependencies': { '@prisma/orm-framework': '8.0.0-rc.25' },
+    'pkg@latest version': '8.0.0-rc.28',
+    'pkg@8.0.0-rc.28 peerDependencies': { '@prisma/orm-framework': '8.0.0-rc.28' },
     '@prisma/orm-framework@latest version': '8.0.0-rc.26',
     'prisma@latest dependencies': { '@prisma/orm-toolchain': '8.0.0-rc.26' },
-    '@prisma/orm-framework@8.0.0-rc.25 version': '8.0.0-rc.25',
+    '@prisma/orm-framework@8.0.0-rc.28 version': '8.0.0-rc.28',
     '@prisma/orm-framework@^8.0.1 version': ['8.0.1', '8.0.2'],
   };
   const view = (specifier, field) => registry[`${specifier} ${field}`];
@@ -104,13 +104,13 @@ describe('readRegistry', () => {
     const { accepted, ...read } = readRegistry(view, 'pkg');
     deepStrictEqual(read, {
       name: 'pkg',
-      published: { version: '8.0.0-rc.25', ormSpec: '8.0.0-rc.25' },
+      published: { version: '8.0.0-rc.28', ormSpec: '8.0.0-rc.28' },
       ormLatest: '8.0.0-rc.26',
       cliToolchain: '8.0.0-rc.26',
     });
     deepStrictEqual(
-      [accepted('8.0.0-rc.25'), accepted('^8.0.1'), accepted('^9.0.0')],
-      [['8.0.0-rc.25'], ['8.0.1', '8.0.2'], []],
+      [accepted('8.0.0-rc.28'), accepted('^8.0.1'), accepted('^9.0.0')],
+      [['8.0.0-rc.28'], ['8.0.1', '8.0.2'], []],
     );
   });
 

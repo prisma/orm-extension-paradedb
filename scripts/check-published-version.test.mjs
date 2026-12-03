@@ -10,20 +10,10 @@ describe('ormSpecOf', () => {
     );
   });
 
-  it('prefers the peer to a dependency', () => {
-    deepStrictEqual(
-      ormSpecOf({
-        peerDependencies: { '@prisma/orm-framework': '8.0.0-rc.26' },
-        dependencies: { '@prisma/orm-framework': '8.0.0-rc.25' },
-      }),
-      '8.0.0-rc.26',
-    );
-  });
-
-  it('reads the framework dependency of a version published from the ORM repository', () => {
+  it('ignores an ordinary framework dependency', () => {
     deepStrictEqual(
       ormSpecOf({ dependencies: { '@prisma/orm-framework': '8.0.0-rc.25' } }),
-      '8.0.0-rc.25',
+      undefined,
     );
   });
 
@@ -102,8 +92,7 @@ describe('releaseDue', () => {
 describe('readRegistry', () => {
   const registry = {
     'pkg@latest version': '8.0.0-rc.25',
-    'pkg@8.0.0-rc.25 peerDependencies': undefined,
-    'pkg@8.0.0-rc.25 dependencies': { '@prisma/orm-framework': '8.0.0-rc.25' },
+    'pkg@8.0.0-rc.25 peerDependencies': { '@prisma/orm-framework': '8.0.0-rc.25' },
     '@prisma/orm-framework@latest version': '8.0.0-rc.26',
     'prisma@latest dependencies': { '@prisma/orm-toolchain': '8.0.0-rc.26' },
     '@prisma/orm-framework@8.0.0-rc.25 version': '8.0.0-rc.25',

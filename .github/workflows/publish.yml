@@ -2,8 +2,7 @@ name: Publish
 
 # Publishes @prisma/orm-extension-paradedb to npm with trusted publishing and provenance.
 #   - A push to main that changes the package's version publishes that version, tags it v<version>,
-#     and creates a GitHub release from the version's CHANGELOG.md section. The version main holds
-#     until the first release, 0.0.0-unreleased, is never released.
+#     and creates a GitHub release from the version's CHANGELOG.md section.
 #   - A pull request that changes the package's package.json gets a dry run of the push its merge
 #     would cause: a release pull request runs every check, packs, checks and uploads the tarball
 #     and runs pnpm publish --dry-run; any other pull request plans no release and skips the rest.

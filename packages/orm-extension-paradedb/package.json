@@ -1,6 +1,6 @@
 {
   "name": "@prisma/orm-extension-paradedb",
-  "version": "0.0.0-unreleased",
+  "version": "8.0.0-rc.28",
   "description": "ParadeDB BM25 full-text search indexes and operators for Prisma 8",
   "license": "Apache-2.0",
   "keywords": [
@@ -26,12 +26,12 @@
   },
   "devDependencies": {
     "@prisma/cli-engine": "catalog:",
-    "@prisma/orm-extension-pgvector": "8.0.1-dev.33",
-    "@prisma/orm-family-sql": "8.0.1-dev.33",
-    "@prisma/orm-framework": "8.0.1-dev.33",
-    "@prisma/orm-postgres": "8.0.1-dev.33",
-    "@prisma/orm-target-postgres": "8.0.1-dev.33",
-    "@prisma/orm-toolchain": "8.0.1-dev.33",
+    "@prisma/orm-extension-pgvector": "8.0.0-rc.28",
+    "@prisma/orm-family-sql": "8.0.0-rc.28",
+    "@prisma/orm-framework": "8.0.0-rc.28",
+    "@prisma/orm-postgres": "8.0.0-rc.28",
+    "@prisma/orm-target-postgres": "8.0.0-rc.28",
+    "@prisma/orm-toolchain": "8.0.0-rc.28",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -44,9 +44,9 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@prisma/orm-family-sql": "8.0.1-dev.33",
-    "@prisma/orm-framework": "8.0.1-dev.33",
-    "@prisma/orm-toolchain": "8.0.1-dev.33",
+    "@prisma/orm-family-sql": "8.0.0-rc.28",
+    "@prisma/orm-framework": "8.0.0-rc.28",
+    "@prisma/orm-toolchain": "8.0.0-rc.28",
     "typescript": ">=5.9"
   },
   "peerDependenciesMeta": {

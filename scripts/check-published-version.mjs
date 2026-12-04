@@ -17,9 +17,9 @@ const FRAMEWORK = '@prisma/orm-framework';
 const TOOLCHAIN = '@prisma/orm-toolchain';
 const CLI = 'prisma';
 
-/** The `@prisma/orm-framework` entry of a published manifest: a peer, or an ordinary dependency in the versions the Prisma ORM repository published. */
+/** The `@prisma/orm-framework` peer of a published manifest. */
 export function ormSpecOf(manifest) {
-  return manifest.peerDependencies?.[FRAMEWORK] ?? manifest.dependencies?.[FRAMEWORK];
+  return manifest.peerDependencies?.[FRAMEWORK];
 }
 
 /** What the check compares, read with `view(specifier, field)`, which returns the registry's value or `undefined`. */
@@ -32,7 +32,6 @@ export function readRegistry(view, name) {
           version,
           ormSpec: ormSpecOf({
             peerDependencies: view(`${name}@${version}`, 'peerDependencies'),
-            dependencies: view(`${name}@${version}`, 'dependencies'),
           }),
         };
   return {

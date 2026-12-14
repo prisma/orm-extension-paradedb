@@ -16,7 +16,7 @@ catalog:
   '@vitest/coverage-v8': 5.0.0-rc.2
   '@types/pg': 8.20.4
   arktype: ^2.2.9
-  dotenv: ^17.4.2
+  dotenv: ^18.0.10
   pg: 8.22.0
   prisma: 8.0.0-rc.39
   temporal-polyfill: ^1.0.8

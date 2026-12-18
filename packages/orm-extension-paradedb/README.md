@@ -178,7 +178,7 @@ Versions up to `8.0.0-rc.28` declared `pg_search` in a contract of their own and
 
 1. Add the declaration above to your contract. `namespace unbound` matches what those versions declared, so a database they set up needs no change.
 2. Run `prisma contract emit`. It removes `migrations/paradedb/`. Keep `migrations/snapshots/`: Prisma reads it to recognise the old `paradedb` contract signature row as one it may remove.
-3. Run `prisma migration plan` and `prisma db migrate` as usual, or `prisma db sign` if you adopt databases that way. On a database that already has `pg_search`, its `CREATE EXTENSION IF NOT EXISTS` does nothing, and the command removes the old `paradedb` signature row.
+3. Run `prisma migration plan` and `prisma db migrate` as usual, or `prisma db sign` if you adopt databases that way. On a database that already has `pg_search`, the new migration's `CREATE EXTENSION IF NOT EXISTS` does nothing, and the command removes the old `paradedb` signature row.
 
 ## Entrypoints
 

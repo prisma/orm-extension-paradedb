@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PARADEDB_BASELINE_MIGRATION_NAME,
   PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
+  PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
   PARADEDB_SEARCH_PATH_MIGRATION_NAME,
   PARADEDB_SPACE_ID,
   PARADEDB_UPGRADE_MIGRATION_NAME,
@@ -134,6 +135,24 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
 
         await prisma(project, ['db', 'init']);
 
+        expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
+        await prisma(project, ['db', 'verify', '--strict']);
+      });
+    },
+    JOURNEY_TIMEOUT,
+  );
+
+  it(
+    'takes a new database to the head with db migrate through the one-step migration',
+    async () => {
+      await withProject(async (project) => {
+        await prisma(project, ['migration', 'plan', '--name', 'init']);
+
+        await prisma(project, ['db', 'migrate']);
+
+        expect(await appliedMigrations(project)).toEqual([
+          PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
+        ]);
         expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
         await prisma(project, ['db', 'verify', '--strict']);
       });

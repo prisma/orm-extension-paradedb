@@ -1,9 +1,4 @@
 import { normalizeSqlStorage } from '@prisma/orm-family-sql/contract/normal-form';
-import {
-  type ContractSignatureRecordLike,
-  createAggregateContractSpace,
-  resolveRecordedPath,
-} from '@prisma/orm-toolchain/migration-tools/aggregate';
 import { computeMigrationHash } from '@prisma/orm-toolchain/migration-tools/hash';
 import { assertDescriptorSelfConsistency } from '@prisma/orm-toolchain/migration-tools/spaces';
 import { describe, expect, it } from 'vitest';
@@ -35,33 +30,9 @@ function migration(dirName: string) {
   return found;
 }
 
-const migrationSpace = createAggregateContractSpace({
-  spaceId: PARADEDB_SPACE_ID,
-  packages: space.migrations.map((m) => ({ ...m, dirPath: m.dirName })),
-  refs: {},
-  headRef: space.headRef,
-  refsDir: 'refs',
-  migrationsDir: '.',
-  resolveContract: () => space.contractJson,
-  deserializeContract: () => space.contractJson,
-});
-
-function migrationsAppliedFrom(currentSignature: ContractSignatureRecordLike | null) {
-  const outcome = resolveRecordedPath({
-    aggregateTargetId: space.contractJson.target,
-    space: migrationSpace,
-    currentSignature,
-    storageNameOf: (op) => op.id,
-    accessChangesOf: () => [],
-  });
-  return outcome.kind === 'ok'
-    ? outcome.result.migrationEdges.map((edge) => edge.dirName)
-    : outcome;
-}
-
 describe('paradedb extension descriptor', () => {
   it('declares the pg_search extension', () => {
-    const unboundNamespace = space.contractJson.storage.namespaces['__unbound__'] as {
+    const unboundNamespace = space.contractJson.storage.namespaces['unbound'] as {
       readonly entries: Record<string, Record<string, unknown>>;
     };
     expect(unboundNamespace.entries).toEqual({
@@ -115,18 +86,11 @@ describe('paradedb extension descriptor', () => {
     ]);
   });
 
-  it('takes an empty database to the head through the one-step migration', () => {
-    expect(migrationsAppliedFrom(null)).toEqual([PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME]);
-  });
-
-  it('takes a database on the first head to the head in one migration that names no schema for the extension', () => {
-    const baseline = migration(PARADEDB_BASELINE_MIGRATION_NAME).metadata;
-    expect(
-      migrationsAppliedFrom({
-        storageHash: baseline.to,
-        invariants: baseline.providedInvariants,
-      }),
-    ).toEqual([PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME]);
+  it('moves the first head to the head in one migration that names no schema for the extension', () => {
+    expect(migration(PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME).metadata).toMatchObject({
+      from: migration(PARADEDB_BASELINE_MIGRATION_NAME).metadata.to,
+      to: headHash,
+    });
     expect(firstHeadInstallOps.map((op) => [op.id, op.execute.map((step) => step.sql)])).toEqual([
       ['extension.pg_search', ['CREATE EXTENSION IF NOT EXISTS "pg_search"']],
     ]);
@@ -142,6 +106,19 @@ describe('paradedb extension descriptor', () => {
     expect(space.migrations).toHaveLength(6);
     expect(hashes((m) => computeMigrationHash(m.metadata, m.ops))).toEqual(
       hashes((m) => m.metadata.migrationHash),
+    );
+  });
+
+  it('ships, with each migration, the contract it ends at', () => {
+    const endHashes = Object.fromEntries(
+      space.migrations.map((m) => [
+        m.dirName,
+        (m.endContractJson as { storage?: { storageHash?: string } } | undefined)?.storage
+          ?.storageHash,
+      ]),
+    );
+    expect(endHashes).toEqual(
+      Object.fromEntries(space.migrations.map((m) => [m.dirName, m.metadata.to])),
     );
   });
 

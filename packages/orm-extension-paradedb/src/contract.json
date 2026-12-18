@@ -13,7 +13,14 @@
   },
   "storage": {
     "namespaces": {
-      "__unbound__": {
+      "public": {
+        "entries": {
+          "table": {}
+        },
+        "id": "public",
+        "kind": "postgres-schema"
+      },
+      "unbound": {
         "entries": {
           "extension": {
             "pg_search": {
@@ -23,18 +30,11 @@
           },
           "table": {}
         },
-        "id": "__unbound__",
+        "id": "unbound",
         "kind": "postgres-unbound-schema"
-      },
-      "public": {
-        "entries": {
-          "table": {}
-        },
-        "id": "public",
-        "kind": "postgres-schema"
       }
     },
-    "storageHash": "6640f77ac5c9486512863eceb9d99d4f60f2d21ca29385c62c7744d901b0a3c7"
+    "storageHash": "9dd314034115c4ff7aaca8ff62db8f54f55acc7aa0c3f2e4d55fb56bb94c0230"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

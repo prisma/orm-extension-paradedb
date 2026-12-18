@@ -55,8 +55,8 @@ The contract build, the migrations, the tests and the demo also import:
 
 <!-- entrypoints:development -->
 - `@prisma/orm-family-sql/contract/normal-form`
-- `@prisma/orm-family-sql/operations`
 - `@prisma/orm-family-sql/orm-client`
+- `@prisma/orm-framework/operations`
 - `@prisma/orm-framework/utils/defined`
 - `@prisma/orm-postgres/adapter/column-types`
 - `@prisma/orm-postgres/config`
@@ -66,7 +66,6 @@ The contract build, the migrations, the tests and the demo also import:
 - `@prisma/orm-postgres/runtime`
 - `@prisma/orm-postgres/static`
 - `@prisma/orm-target-postgres/target/migration`
-- `@prisma/orm-toolchain/migration-tools/aggregate`
 - `@prisma/orm-toolchain/migration-tools/hash`
 <!-- /entrypoints:development -->
 
@@ -108,6 +107,10 @@ The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/o
 What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
 
 Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
+
+### The route `db migrate` takes through a contract space is not published
+
+Prisma ORM `8.0.0-rc.28` published `createAggregateContractSpace` and `resolveRecordedPath` in `@prisma/orm-toolchain/migration-tools/aggregate`, and this package's unit tests used them to check which of its migrations take an empty database, and a database on the first head, to the head. `8.0.0-rc.29` publishes nothing at that path. An extension author can no longer check the route without a database. Workaround: the journey tests in `test/database/journey.test.ts` run `prisma db migrate` from each starting point and read the ledger.
 
 ### A pack cannot say that its extension requires another
 

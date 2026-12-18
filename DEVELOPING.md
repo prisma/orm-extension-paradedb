@@ -68,9 +68,9 @@ The `@prisma/orm-*` packages that the shipped code imports are peer dependencies
 
 ### The ORM packages are pinned to a development build
 
-The application's declaration of `pg_search` needs Prisma ORM behaviour that no release candidate has yet: it removes an extension's old contract space, its pinned folder and its contract signature row. It was first published in the ORM's development build `8.0.1-dev.116`, so the packages are pinned to that build, which the ORM publishes under the `dev` tag from its `main` branch. `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` lets the install take it, though it is less than a day old.
+The application's declaration of `pg_search` needs Prisma ORM behaviour that no release candidate has yet: it removes an extension's old contract space, its pinned folder and its contract signature row. It was first published in the ORM's development build `8.0.1-dev.116`, so the packages are pinned to that build, which the ORM publishes under the `dev` tag from its `main` branch.
 
-- A version of this package that names a development build is never published. Before the next release, move to the first release candidate that has this behaviour, and remove the exclusions and the overrides below.
+- A version of this package that names a development build is never published. Before the next release, move to the first release candidate that has this behaviour, and remove the overrides below.
 - The `prisma` CLI stays on its release, and `overrides` point its ORM packages at the build ("The `prisma` CLI brings its own copy of the toolchain" below). One of the CLI's own dependencies, `@prisma/composer-prisma-cloud`, depends on `@prisma/orm-toolchain` too, so it is overridden as well (`@prisma/composer-prisma-cloud>@prisma/orm-toolchain`), or the install would hold a second copy. `@prisma/cli-engine` stays on the version the CLI brings, as the `prisma-8` skill's extension-upgrade flow says for overrides, although the build's toolchain names a later one; the install prints a peer dependency warning for it.
 
 ## The application declares `pg_search`
@@ -79,7 +79,7 @@ The extension has no contract or migrations of its own, and its control descript
 
 Why: the Prisma ORM decided that an application owns its database's PostgreSQL extensions, and chooses the schema each one is in, so that every database it manages ends up with the same placement, which `prisma db verify` and `prisma db sign` check. Prisma refuses, when it loads the configuration, an extension whose contract declares a PostgreSQL extension. This package's contract declared only `pg_search`, so with that declaration gone it describes nothing the package installs, and the package carries no contract space, as the ORM's pgvector, PostGIS and citext extensions do not.
 
-Versions up to `8.0.0-rc.28` had a contract space, so databases they set up have a contract signature row for space `paradedb`, and applications have a `migrations/paradedb/` folder. `prisma contract emit` removes the folder, and the next command that writes contract signatures removes the row, recognising it by its contract in the application's `migrations/snapshots/`. So the demo keeps its snapshots.
+Versions up to `8.0.0-rc.29` had a contract space, so databases they set up have a contract signature row for space `paradedb`, and applications have a `migrations/paradedb/` folder. `prisma contract emit` removes the folder, and the next command that writes contract signatures removes the row, recognising it by its contract in the application's `migrations/snapshots/`. So the demo keeps its snapshots.
 
 The package's id stays `paradedb`: applications list the extension by it.
 
@@ -152,7 +152,7 @@ This repository is the reference for a Prisma ORM extension built outside the OR
 For any author outside the ORM repository:
 
 - the root tooling: `biome.jsonc` with `biome-plugins/` (no bare casts, no bare throws, the restricted imports), `tsconfig.base.json`, `.husky/` and `lint-staged.config.mjs`, `scripts/check-commit-signoff.mjs`, `.tool-versions`, `.gitattributes`, `.gitignore`;
-- `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge`, `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI, when present, are temporary: they exist only while no `prisma` release depends on the toolchain the package installs. Do not copy them. The nightly runs add the release-age exclusions they need themselves;
+- `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge` with its exclusion of Prisma's own packages (`@prisma/*` and `prisma`, which this package is tested against the day they are published), `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI, when present, are temporary: they exist only while no `prisma` release depends on the toolchain the package installs. Do not copy them. The nightly runs add the release-age exclusions they need themselves;
 - `scripts/`. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
 - `.github/workflows/ci.yml` apart from the `test-database` job, `publish.yml` (the package's folder is in its `paths` and its publish steps), `compat-dev.yml` apart from its database steps (its runs and `scripts/use-orm-tag.mjs` are general), the setup action and Dependabot;
 - `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;

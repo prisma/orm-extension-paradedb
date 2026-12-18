@@ -4,7 +4,7 @@ BM25 full-text search for Prisma ORM 8 on PostgreSQL, powered by [ParadeDB](http
 
 The extension adds a `bm25` index type to your contract and ParadeDB's search operators and functions to your queries. It does not install `pg_search`: your contract declares it, and your migrations create it. See [Declare `pg_search`](#declare-pg_search).
 
-> **Maturity level: Early Access.** Any release may change it. Until Prisma 8.0, its versions are Prisma's release candidates: write the same exact version as your other Prisma packages, such as `8.0.0-rc.28`. When a release candidate has no version of this package, stay on the newest one that has, or move to a later one that has: `8.0.0-rc.26` and `8.0.0-rc.27` have none, so go from `8.0.0-rc.25` straight to `8.0.0-rc.28`. From Prisma 8.0 its versions are `8.0.1-ea.N`: write `~8.0.1-ea.0`. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
+> **Maturity level: Early Access.** Any release may change it. Until Prisma 8.0, its versions are Prisma's release candidates: write the same exact version as your other Prisma packages, such as `8.0.0-rc.29`. When a release candidate has no version of this package, stay on the newest one that has, or move to a later one that has: `8.0.0-rc.26` and `8.0.0-rc.27` have none, so go from `8.0.0-rc.25` straight to `8.0.0-rc.28`. From Prisma 8.0 its versions are `8.0.1-ea.N`: write `~8.0.1-ea.0`. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
 
 ## Install
 
@@ -173,7 +173,7 @@ ALTER DATABASE mydb SET search_path TO "$user", public, paradedb;
 
 ### Upgrading from a version with a contract space
 
-Versions up to `8.0.0-rc.28` declared `pg_search` in a contract of their own and wrote its migrations under `migrations/paradedb/`. Upgrade this package together with Prisma ORM, to a release that removes extension contract spaces (the first is the development build `8.0.1-dev.116`), then:
+Versions up to `8.0.0-rc.29` declared `pg_search` in a contract of their own and wrote its migrations under `migrations/paradedb/`. Upgrade this package together with Prisma ORM, to a release that removes extension contract spaces (the first is the development build `8.0.1-dev.116`), then:
 
 1. Add the declaration above to your contract. `namespace unbound` matches what those versions declared, so a database they set up needs no change.
 2. Run `prisma contract emit`. It removes `migrations/paradedb/`. Keep `migrations/snapshots/`: Prisma reads it to recognise the old `paradedb` contract signature row as one it may remove.

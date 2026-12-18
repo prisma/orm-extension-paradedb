@@ -11,14 +11,14 @@ fetchRetries: 5
 
 catalog:
   '@biomejs/biome': 2.6.6
-  '@prisma/cli-engine': 0.10.4
+  '@prisma/cli-engine': 0.12.2
   '@types/node': 26.1.2
   '@vitest/coverage-v8': 5.0.0-rc.2
   '@types/pg': 8.20.4
   arktype: ^2.2.9
   dotenv: ^17.4.2
   pg: 8.22.0
-  prisma: 8.0.0-rc.39
+  prisma: 8.0.0-rc.45
   temporal-polyfill: ^1.0.8
   tsdown: 0.22.14
   tsx: ^4.23.15
@@ -31,12 +31,8 @@ cleanupUnusedCatalogs: true
 minimumReleaseAge: 1440
 
 minimumReleaseAgeExclude:
-  - '@prisma/orm-extension-pgvector'
-  - '@prisma/orm-family-sql'
-  - '@prisma/orm-framework'
-  - '@prisma/orm-postgres'
-  - '@prisma/orm-target-postgres'
-  - '@prisma/orm-toolchain'
+  - '@prisma/*'
+  - prisma
 
 trustPolicy: no-downgrade
 

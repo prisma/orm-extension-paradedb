@@ -177,12 +177,12 @@ const OLD_HEAD_SNAPSHOT = join(
   UPGRADE_FIXTURE,
   'migrations',
   'snapshots',
-  '6640f77ac5c9486512863eceb9d99d4f60f2d21ca29385c62c7744d901b0a3c7',
+  '9dd314034115c4ff7aaca8ff62db8f54f55acc7aa0c3f2e4d55fb56bb94c0230',
   'contract.json',
 );
 
 /**
- * A project and database as version `8.0.0-rc.28` of this package left them: the application's own migration applied, a `paradedb` contract signature row at that version's head, its pinned folder `migrations/paradedb/` and the head's snapshot. The rows and files are the ones that version wrote (`test/fixtures/upgrade/`); the application contract does not declare `pg_search` yet.
+ * A project and database as version `8.0.0-rc.29` of this package, the last with a contract space, left them: the application's own migration applied, a `paradedb` contract signature row at that version's head, its pinned folder `migrations/paradedb/` and the head's snapshot. The rows and files are the ones that version wrote (`test/fixtures/upgrade/`); the application contract does not declare `pg_search` yet.
  */
 function withOldHeadProject(fn: (project: Project) => Promise<void>): Promise<void> {
   return withDatabase((url) =>

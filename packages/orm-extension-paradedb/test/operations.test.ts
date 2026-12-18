@@ -172,34 +172,33 @@ describe('paradedb operations', () => {
     expect(operations['paradeDbScore']?.self).toEqual({ codecId: 'pg/int4@1' });
   });
 
-  it('operations settle in a registry for the text and int4 codecs', () => {
+  it('operations can be registered in registry, each under the codec it applies to', () => {
     const operations = paradedbDescriptor.queryOperations?.() ?? {};
 
     const registry = createOperationRegistry();
     for (const [name, op] of Object.entries(operations)) {
-      registry.register(name, op, 'paradedb');
+      registry.register(name, op, paradedbDescriptor.id);
     }
 
-    const { byName } = registry.settle([
+    const { byCodecId } = registry.settle([
       { codecId: 'pg/text@1', traits: [] },
       { codecId: 'pg/int4@1', traits: [] },
     ]);
-    const entries = Object.fromEntries(byName);
-    for (const method of [
-      'paradeDbMatch',
-      'paradeDbMatchAny',
-      'paradeDbMatchAll',
-      'paradeDbTerm',
-      'paradeDbPhrase',
-      'paradeDbFuzzy',
-      'paradeDbBoost',
-      'paradeDbConst',
-      'paradeDbSlop',
-      'paradeDbProximity',
-      'paradeDbScore',
-    ]) {
-      expect(entries[method]).toBeDefined();
-    }
+    expect([...(byCodecId.get('pg/text@1')?.keys() ?? [])].sort()).toEqual(
+      [
+        'paradeDbMatch',
+        'paradeDbMatchAny',
+        'paradeDbMatchAll',
+        'paradeDbTerm',
+        'paradeDbPhrase',
+        'paradeDbFuzzy',
+        'paradeDbBoost',
+        'paradeDbConst',
+        'paradeDbSlop',
+        'paradeDbProximity',
+      ].sort(),
+    );
+    expect([...(byCodecId.get('pg/int4@1')?.keys() ?? [])]).toEqual(['paradeDbScore']);
   });
 
   it('descriptor exposes empty codec registry', () => {

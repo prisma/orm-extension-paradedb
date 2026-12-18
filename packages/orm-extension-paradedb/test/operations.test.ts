@@ -1,5 +1,5 @@
-import { createSqlOperationRegistry } from '@prisma/orm-family-sql/operations';
 import { OperationExpr, ParamRef } from '@prisma/orm-family-sql/relational-core/ast';
+import { createOperationRegistry } from '@prisma/orm-framework/operations';
 import { describe, expect, it } from 'vitest';
 import { ParadeDbProximityChain } from '../src/core/proximity-chain';
 import paradedbDescriptor from '../src/exports/runtime';
@@ -172,15 +172,19 @@ describe('paradedb operations', () => {
     expect(operations['paradeDbScore']?.self).toEqual({ codecId: 'pg/int4@1' });
   });
 
-  it('operations can be registered in registry', () => {
+  it('operations settle in a registry for the text and int4 codecs', () => {
     const operations = paradedbDescriptor.queryOperations?.() ?? {};
 
-    const registry = createSqlOperationRegistry();
+    const registry = createOperationRegistry();
     for (const [name, op] of Object.entries(operations)) {
-      registry.register(name, op);
+      registry.register(name, op, 'paradedb');
     }
 
-    const entries = registry.entries();
+    const { byName } = registry.settle([
+      { codecId: 'pg/text@1', traits: [] },
+      { codecId: 'pg/int4@1', traits: [] },
+    ]);
+    const entries = Object.fromEntries(byName);
     for (const method of [
       'paradeDbMatch',
       'paradeDbMatchAny',

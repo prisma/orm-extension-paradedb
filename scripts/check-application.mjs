@@ -208,7 +208,9 @@ function main() {
   writeFileSync(join(directory, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   const workspace = readWorkspaceYaml(root);
   const cliOverrides = Object.fromEntries(
-    Object.entries(workspace.overrides ?? {}).filter(([key]) => key.startsWith('prisma>')),
+    Object.entries(workspace.overrides ?? {}).filter(
+      ([key]) => key.startsWith('prisma>') || key.includes('>@prisma/orm-'),
+    ),
   );
   writeFileSync(
     join(directory, 'pnpm-workspace.yaml'),

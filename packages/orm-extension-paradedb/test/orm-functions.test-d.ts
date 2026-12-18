@@ -8,12 +8,14 @@ type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 type Mismatches<OT extends QueryOperationTypesBase> = {
-  [K in keyof OT]: OrmFunctionsOf<CT, OT>[K] extends OT[K]['impl']
-    ? Equal<Parameters<OrmFunctionsOf<CT, OT>[K]>, Parameters<OT[K]['impl']>> extends true
-      ? never
+  [K in keyof OT & string]: K extends keyof OrmFunctionsOf<CT, OT>
+    ? OrmFunctionsOf<CT, OT>[K] extends OT[K]['impl']
+      ? Equal<Parameters<OrmFunctionsOf<CT, OT>[K]>, Parameters<OT[K]['impl']>> extends true
+        ? never
+        : K
       : K
     : K;
-}[keyof OT];
+}[keyof OT & string];
 
 describe("the ORM's functions for ParadeDB's query operations", () => {
   test('keep the signatures of every operation', () => {

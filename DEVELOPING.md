@@ -47,8 +47,8 @@ The package's `src/` folder, without the generated `contract.d.ts`, which is not
 The tests and the demo also import:
 
 <!-- entrypoints:development -->
-- `@prisma/orm-family-sql/operations`
 - `@prisma/orm-family-sql/orm-client`
+- `@prisma/orm-framework/operations`
 - `@prisma/orm-framework/utils/defined`
 - `@prisma/orm-postgres/adapter/column-types`
 - `@prisma/orm-postgres/config`
@@ -65,6 +65,13 @@ The tests and the demo also import:
 The `@prisma/orm-*` packages that the shipped code imports are peer dependencies, at one exact version until release 8.0, and the same packages are development dependencies at the same version, for the build and the tests. `@prisma/orm-toolchain` is a development dependency only: the shipped code no longer imports it, and the demo, which lists it because `@prisma/orm-postgres` takes it as a peer, develops against the same version. A peer dependency means an application has one copy of each ORM package, shared by its client and this extension, and the package manager reports a version this extension does not accept. The [extension-upgrade flow](https://github.com/prisma/orm/blob/main/skills/prisma-8/references/upgrade-extension.md#exact-pin-rule) explains the rule; [`CONTRIBUTING.md`](./CONTRIBUTING.md#upgrading-to-a-new-prisma-orm-release) says how to move to a new release.
 
 `arktype` is an ordinary dependency, because the `bm25` index type validates its options with it.
+
+### The ORM packages are pinned to a development build
+
+The application's declaration of `pg_search` needs Prisma ORM behaviour that no release candidate has yet: it removes an extension's old contract space, its pinned folder and its contract signature row. It was first published in the ORM's development build `8.0.1-dev.116`, so the packages are pinned to that build, which the ORM publishes under the `dev` tag from its `main` branch. `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` lets the install take it, though it is less than a day old.
+
+- A version of this package that names a development build is never published. Before the next release, move to the first release candidate that has this behaviour, and remove the exclusions and the overrides below.
+- The `prisma` CLI stays on its release, and `overrides` point its ORM packages at the build ("The `prisma` CLI brings its own copy of the toolchain" below). One of the CLI's own dependencies, `@prisma/composer-prisma-cloud`, depends on `@prisma/orm-toolchain` too, so it is overridden as well (`@prisma/composer-prisma-cloud>@prisma/orm-toolchain`), or the install would hold a second copy. `@prisma/cli-engine` stays on the version the CLI brings, as the `prisma-8` skill's extension-upgrade flow says for overrides, although the build's toolchain names a later one; the install prints a peer dependency warning for it.
 
 ## The application declares `pg_search`
 
@@ -96,7 +103,7 @@ The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/o
 
 What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
 
-Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
+Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-*` packages, and those of the CLI's own dependencies, at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
 
 ### A declared extension cannot bring the extensions it requires
 

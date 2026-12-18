@@ -30,4 +30,20 @@ cleanupUnusedCatalogs: true
 
 minimumReleaseAge: 1440
 
+minimumReleaseAgeExclude:
+  - '@prisma/orm-extension-pgvector'
+  - '@prisma/orm-family-sql'
+  - '@prisma/orm-framework'
+  - '@prisma/orm-postgres'
+  - '@prisma/orm-target-postgres'
+  - '@prisma/orm-toolchain'
+
 trustPolicy: no-downgrade
+
+overrides:
+  prisma>@prisma/orm-family-sql: 8.0.1-dev.116
+  prisma>@prisma/orm-framework: 8.0.1-dev.116
+  prisma>@prisma/orm-postgres: 8.0.1-dev.116
+  prisma>@prisma/orm-target-postgres: 8.0.1-dev.116
+  prisma>@prisma/orm-toolchain: 8.0.1-dev.116
+  '@prisma/composer-prisma-cloud>@prisma/orm-toolchain': 8.0.1-dev.116

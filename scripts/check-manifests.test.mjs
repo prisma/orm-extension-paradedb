@@ -285,6 +285,33 @@ describe('cliOverrideProblems', () => {
     );
   });
 
+  it("accepts an override of an ORM package of the CLI's own dependency, at the installed version", () => {
+    deepStrictEqual(
+      cliOverrideProblems(
+        { '@prisma/composer-prisma-cloud>@prisma/orm-framework': '8.0.1' },
+        developed,
+        { '@prisma/composer-prisma-cloud': '0.41.2' },
+        installed,
+      ),
+      [],
+    );
+  });
+
+  it('refuses such an override for a package the CLI does not depend on, or at another version', () => {
+    deepStrictEqual(
+      cliOverrideProblems(
+        {
+          'other>@prisma/orm-framework': '8.0.1',
+          '@prisma/composer-prisma-cloud>@prisma/orm-framework': '8.0.0',
+        },
+        developed,
+        { '@prisma/composer-prisma-cloud': '0.41.2' },
+        installed,
+      ).length,
+      2,
+    );
+  });
+
   it('ignores overrides of other packages', () => {
     deepStrictEqual(
       cliOverrideProblems({ 'esbuild@<0.25': '0.25.0' }, developed, {}, installed),

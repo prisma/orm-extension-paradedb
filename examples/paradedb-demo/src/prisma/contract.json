@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "targetFamily": "sql",
   "target": "postgres",
-  "profileHash": "acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310",
+  "profileHash": "6ef5a128834df3aa273a48731949517b6f132e7b44f545559a0c028b714ddb66",
   "roots": {
     "item": {
       "model": "Item",
@@ -70,19 +70,6 @@
   },
   "storage": {
     "namespaces": {
-      "__unbound__": {
-        "entries": {
-          "extension": {
-            "pg_search": {
-              "kind": "extension",
-              "name": "pg_search"
-            }
-          },
-          "table": {}
-        },
-        "id": "__unbound__",
-        "kind": "postgres-unbound-schema"
-      },
       "public": {
         "entries": {
           "table": {
@@ -138,9 +125,22 @@
         },
         "id": "public",
         "kind": "postgres-schema"
+      },
+      "unbound": {
+        "entries": {
+          "extension": {
+            "pg_search": {
+              "kind": "extension",
+              "name": "pg_search"
+            }
+          },
+          "table": {}
+        },
+        "id": "unbound",
+        "kind": "postgres-unbound-schema"
       }
     },
-    "storageHash": "7361d860df62da4e2eb979925d370e028d22de615b9a8f090ddd356e7c40606f"
+    "storageHash": "2a343d83581304266eb7d3305cbdf4a4ce7b0fe141c42e177fa5d0ce54b4dc6f"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",
@@ -151,6 +151,7 @@
     "db.forNoKeyUpdate",
     "db.forShare",
     "db.forUpdate",
+    "db.fullJoin",
     "db.insertOnConflictSkip",
     "db.insertOnConflictTarget",
     "db.insertOnConflictWithoutTarget",
@@ -162,6 +163,7 @@
     "db.lockSkipLocked",
     "db.outerReferencesInDerivedTables",
     "db.returning",
+    "db.rightJoin",
     "db.scalarList"
   ],
   "extensions": {

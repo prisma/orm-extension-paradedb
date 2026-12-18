@@ -33,7 +33,7 @@ const DEPENDENCY_FIELDS = [
   'peerDependencies',
   'optionalDependencies',
 ];
-const CLI_OVERRIDE = /^prisma>(@prisma\/orm-[^@>]+)$/;
+const CLI_OVERRIDE = /^([^>]+)>(@prisma\/orm-[^@>]+)$/;
 
 function dependencyEntries(manifest) {
   return DEPENDENCY_FIELDS.flatMap((field) =>
@@ -198,21 +198,22 @@ export function publishedPackageProblems(manifest, directory, expectedRepository
 }
 
 /**
- * The overrides of the `prisma` CLI's own `@prisma/orm-*` dependencies. `developed` names the ORM packages the published package develops against (its ORM development dependencies), whether or not it takes them as peers: the CLI shares them with the application all the same. `installed` maps each ORM package to the version the published package installs; `cliDependencies` is the installed CLI's `dependencies`.
+ * The overrides of the `@prisma/orm-*` dependencies of the `prisma` CLI, `prisma>@prisma/orm-*`, and of the CLI's own dependencies, such as `@prisma/composer-prisma-cloud>@prisma/orm-toolchain`, which would otherwise install a second copy. `developed` names the ORM packages the published package develops against (its ORM development dependencies), whether or not it takes them as peers: the CLI shares them with the application all the same. `installed` maps each ORM package to the version the published package installs; `cliDependencies` is the installed CLI's `dependencies`.
  */
 export function cliOverrideProblems(overrides, developed, cliDependencies, installed) {
   const problems = [];
   for (const [key, version] of Object.entries(overrides)) {
     const match = CLI_OVERRIDE.exec(key);
-    if (match === null) {
+    const parent = match?.[1];
+    if (match === null || (parent !== 'prisma' && cliDependencies[parent] === undefined)) {
       if (key.includes(ORM_SCOPE) || String(version).includes(ORM_SCOPE)) {
         problems.push(
-          `override ${key} changes an ORM package, which an application's install would not; only prisma>@prisma/orm-* overrides for the CLI's own copy are allowed`,
+          `override ${key} changes an ORM package, which an application's install would not; only overrides of the ORM packages of the prisma CLI and of its own dependencies are allowed`,
         );
       }
       continue;
     }
-    const name = match[1];
+    const name = match[2];
     if (developed[name] === undefined) {
       problems.push(
         `override ${key} names a package the published package does not develop against`,
@@ -224,7 +225,7 @@ export function cliOverrideProblems(overrides, developed, cliDependencies, insta
         `override ${key} is ${version}, but the published package installs ${installed[name] ?? '(nothing)'}`,
       );
     }
-    if (cliDependencies[name] === installed[name]) {
+    if (parent === 'prisma' && cliDependencies[name] === installed[name]) {
       problems.push(
         `override ${key} is no longer needed: the installed prisma CLI already depends on ${name}@${installed[name]}; remove it`,
       );

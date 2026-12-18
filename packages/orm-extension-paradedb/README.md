@@ -173,7 +173,7 @@ ALTER DATABASE mydb SET search_path TO "$user", public, paradedb;
 
 ### Upgrading from a version with a contract space
 
-Versions up to `8.0.0-rc.28` declared `pg_search` in a contract of their own and wrote its migrations under `migrations/paradedb/`. Upgrade this package together with Prisma ORM, then:
+Versions up to `8.0.0-rc.28` declared `pg_search` in a contract of their own and wrote its migrations under `migrations/paradedb/`. Upgrade this package together with Prisma ORM, to a release that removes extension contract spaces (the first is the development build `8.0.1-dev.116`), then:
 
 1. Add the declaration above to your contract. `namespace unbound` matches what those versions declared, so a database they set up needs no change.
 2. Run `prisma contract emit`. It removes `migrations/paradedb/`. Keep `migrations/snapshots/`: Prisma reads it to recognise the old `paradedb` contract signature row as one it may remove.

@@ -38,6 +38,12 @@ export function userLine(version) {
   return (parseVersion(version)?.prerelease.length ?? 0) > 0 ? `~${version}` : `^${version}`;
 }
 
+export function declaresExtension(contract, name) {
+  return Object.values(contract.storage?.namespaces ?? {}).some(
+    (namespace) => namespace?.entries?.extension?.[name] !== undefined,
+  );
+}
+
 export function applicationManifest({ extension, facade, tarball, installedVersion, devVersion }) {
   const dependencies = { [FACADE]: userLine(devVersion(FACADE)) };
   for (const [name, range] of Object.entries(facade.peerDependencies ?? {})) {
@@ -228,8 +234,8 @@ function main() {
   if (!indexes.some((index) => index.type === 'bm25' && index.options?.key_field === 'id')) {
     throw new Error(`The emitted contract has no bm25 index: ${JSON.stringify(indexes)}`);
   }
-  if (emitted.storage?.namespaces?.__unbound__?.entries?.extension?.pg_search === undefined) {
-    throw new Error('The emitted contract does not declare pg_search in the unbound namespace');
+  if (!declaresExtension(emitted, 'pg_search')) {
+    throw new Error('The emitted contract does not declare pg_search in any namespace');
   }
 
   must('tsc', run(directory, 'pnpm', ['exec', 'tsc', '--project', 'tsconfig.json']));

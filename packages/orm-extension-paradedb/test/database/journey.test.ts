@@ -5,7 +5,7 @@
  *
  * Fails when `PARADEDB_URL` is not set or the server cannot be reached; the message says how to start the server this repository pins.
  */
-import { copyFileSync, cpSync, existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type DatabaseOptions, withClient, withDatabase } from '../support/paradedb-server';
@@ -181,6 +181,14 @@ const OLD_HEAD_SNAPSHOT = join(
   'contract.json',
 );
 
+/** The contract the project's one application migration ends at, which its `db` ref names, as a project's ref does once it has deployed. */
+function appHead(directory: string): string {
+  const appMigrations = join(directory, 'migrations', 'app');
+  const [migration] = readdirSync(appMigrations).filter((name) => /^\d/.test(name));
+  if (migration === undefined) throw new Error('the project has no application migration');
+  return JSON.parse(readFileSync(join(appMigrations, migration, 'migration.json'), 'utf8')).to;
+}
+
 /**
  * A project and database as version `8.0.0-rc.29` of this package, the last with a contract space, left them: the application's own migration applied, a `paradedb` contract signature row at that version's head, its pinned folder `migrations/paradedb/` and the head's snapshot. The rows and files are the ones that version wrote (`test/fixtures/upgrade/`); the application contract does not declare `pg_search` yet.
  */
@@ -196,6 +204,7 @@ function withOldHeadProject(fn: (project: Project) => Promise<void>): Promise<vo
       await prisma(project, ['contract', 'emit']);
       await prisma(project, ['migration', 'plan', '--name', 'init']);
       await prisma(project, ['db', 'migrate']);
+      await prisma(project, ['migration', 'ref', 'set', 'db', appHead(directory)]);
 
       cpSync(join(UPGRADE_FIXTURE, 'migrations'), join(directory, 'migrations'), {
         recursive: true,

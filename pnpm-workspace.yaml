@@ -30,4 +30,8 @@ cleanupUnusedCatalogs: true
 
 minimumReleaseAge: 1440
 
+minimumReleaseAgeExclude:
+  - '@prisma/*'
+  - prisma
+
 trustPolicy: no-downgrade

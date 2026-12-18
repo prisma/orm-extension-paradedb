@@ -198,9 +198,9 @@ export function publishedPackageProblems(manifest, directory, expectedRepository
 }
 
 /**
- * The overrides of the `prisma` CLI's own `@prisma/orm-*` dependencies. `installed` maps each ORM package to the version the published package installs; `cliDependencies` is the installed CLI's `dependencies`.
+ * The overrides of the `prisma` CLI's own `@prisma/orm-*` dependencies. `developed` names the ORM packages the published package develops against (its ORM development dependencies), whether or not it takes them as peers: the CLI shares them with the application all the same. `installed` maps each ORM package to the version the published package installs; `cliDependencies` is the installed CLI's `dependencies`.
  */
-export function cliOverrideProblems(overrides, peers, cliDependencies, installed) {
+export function cliOverrideProblems(overrides, developed, cliDependencies, installed) {
   const problems = [];
   for (const [key, version] of Object.entries(overrides)) {
     const match = CLI_OVERRIDE.exec(key);
@@ -213,9 +213,9 @@ export function cliOverrideProblems(overrides, peers, cliDependencies, installed
       continue;
     }
     const name = match[1];
-    if (peers[name] === undefined) {
+    if (developed[name] === undefined) {
       problems.push(
-        `override ${key} names a package the published package does not take as a peer`,
+        `override ${key} names a package the published package does not develop against`,
       );
       continue;
     }
@@ -231,7 +231,7 @@ export function cliOverrideProblems(overrides, peers, cliDependencies, installed
     }
   }
   for (const [name, version] of Object.entries(cliDependencies)) {
-    if (peers[name] === undefined || installed[name] === undefined) continue;
+    if (developed[name] === undefined || installed[name] === undefined) continue;
     if (version !== installed[name] && overrides[`prisma>${name}`] === undefined) {
       problems.push(
         `the prisma CLI depends on ${name}@${version}, and the published package installs ${installed[name]}: add the override "prisma>${name}": ${installed[name]}, or the CLI writes files in its own copy's format`,
@@ -367,7 +367,7 @@ export function checkWorkspace(root) {
   problems.push(
     ...cliOverrideProblems(
       workspace.overrides ?? {},
-      extension.manifest.peerDependencies ?? {},
+      developmentVersions,
       cliManifest.dependencies ?? {},
       installed,
     ).map((problem) => `pnpm-workspace.yaml: ${problem}`),
@@ -376,7 +376,7 @@ export function checkWorkspace(root) {
   problems.push(
     ...cliOverrideProblems(
       lockfile.overrides ?? {},
-      extension.manifest.peerDependencies ?? {},
+      developmentVersions,
       cliManifest.dependencies ?? {},
       installed,
     )

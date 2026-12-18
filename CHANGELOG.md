@@ -4,6 +4,13 @@ Changes to `@prisma/orm-extension-paradedb`, newest first. A change goes under `
 
 ## Unreleased
 
+## 8.0.0-rc.29
+
+Built for Prisma ORM `8.0.0-rc.29` and the `prisma` CLI `8.0.0-rc.45`. Upgrade this package together with Prisma: this version loads only with Prisma ORM `8.0.0-rc.29`, and `8.0.0-rc.28` loads only with Prisma ORM `8.0.0-rc.28`.
+
+- **The extension's contract, migrations and head ref carry new hashes.** Prisma ORM `8.0.0-rc.29` renames the namespace id `__unbound__`, where the extension's contract declares `pg_search`, to `unbound`, which changes the contract's storage hash. Nothing else in the contract, and no migration's operations, changed. Upgrade by the `unbound-namespace-id` change in the application upgrade flow of the `prisma-8` skill ([`references/upgrade-app.md`](https://github.com/prisma/orm/blob/main/skills/prisma-8/references/upgrade-app.md)): deploy every pending migration with `8.0.0-rc.28` first, then upgrade Prisma and this package, run that change's script, which rewrites your copy of this package's migrations under `migrations/paradedb/`, run `prisma contract emit` and commit. If the script stops and names migrations under `migrations/paradedb/` that it cannot rewrite, delete that folder, run the script again, and let `prisma contract emit` write the folder again from this package. In the deploy of that release, run `prisma db sign --no-advance-ref` (add `--force` where the database's change policy permits only migrations) and then `prisma db migrate` against every database that existed before it. A database created later needs only `prisma db migrate`.
+- **Each migration of the extension now carries the contract it ends at,** so `prisma contract emit` writes a snapshot for every one of them into your project's `migrations/snapshots/`, as the Prisma ORM `8.0.0-rc.29` upgrade guide asks of extensions. Without it, Prisma refuses a project that stores contracts in the database (`db.ledgerContracts: true`) on a route through the extension's earlier migrations.
+
 ## 8.0.0-rc.28
 
 The first version published from this repository. It is built for Prisma ORM `8.0.0-rc.28` and the `prisma` CLI `8.0.0-rc.39`. Prisma ORM `8.0.0-rc.26` and `8.0.0-rc.27` have no version of this package: upgrade from `8.0.0-rc.25` straight to `8.0.0-rc.28`.

@@ -1,5 +1,5 @@
-import { createSqlOperationRegistry } from '@prisma/orm-family-sql/operations';
 import { OperationExpr, ParamRef } from '@prisma/orm-family-sql/relational-core/ast';
+import { createOperationRegistry } from '@prisma/orm-framework/operations';
 import { describe, expect, it } from 'vitest';
 import { ParadeDbProximityChain } from '../src/core/proximity-chain';
 import paradedbDescriptor from '../src/exports/runtime';
@@ -172,30 +172,33 @@ describe('paradedb operations', () => {
     expect(operations['paradeDbScore']?.self).toEqual({ codecId: 'pg/int4@1' });
   });
 
-  it('operations can be registered in registry', () => {
+  it('operations can be registered in registry, each under the codec it applies to', () => {
     const operations = paradedbDescriptor.queryOperations?.() ?? {};
 
-    const registry = createSqlOperationRegistry();
+    const registry = createOperationRegistry();
     for (const [name, op] of Object.entries(operations)) {
-      registry.register(name, op);
+      registry.register(name, op, paradedbDescriptor.id);
     }
 
-    const entries = registry.entries();
-    for (const method of [
-      'paradeDbMatch',
-      'paradeDbMatchAny',
-      'paradeDbMatchAll',
-      'paradeDbTerm',
-      'paradeDbPhrase',
-      'paradeDbFuzzy',
-      'paradeDbBoost',
-      'paradeDbConst',
-      'paradeDbSlop',
-      'paradeDbProximity',
-      'paradeDbScore',
-    ]) {
-      expect(entries[method]).toBeDefined();
-    }
+    const { byCodecId } = registry.settle([
+      { codecId: 'pg/text@1', traits: [] },
+      { codecId: 'pg/int4@1', traits: [] },
+    ]);
+    expect([...(byCodecId.get('pg/text@1')?.keys() ?? [])].sort()).toEqual(
+      [
+        'paradeDbMatch',
+        'paradeDbMatchAny',
+        'paradeDbMatchAll',
+        'paradeDbTerm',
+        'paradeDbPhrase',
+        'paradeDbFuzzy',
+        'paradeDbBoost',
+        'paradeDbConst',
+        'paradeDbSlop',
+        'paradeDbProximity',
+      ].sort(),
+    );
+    expect([...(byCodecId.get('pg/int4@1')?.keys() ?? [])]).toEqual(['paradeDbScore']);
   });
 
   it('descriptor exposes empty codec registry', () => {

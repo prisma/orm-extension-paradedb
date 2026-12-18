@@ -68,6 +68,15 @@ import firstHeadInstallOps from '../../migrations/20261129T0117_install_pg_searc
   type: 'json',
 };
 import headRef from '../../migrations/refs/head.json' with { type: 'json' };
+import headContract from '../../migrations/snapshots/9dd314034115c4ff7aaca8ff62db8f54f55acc7aa0c3f2e4d55fb56bb94c0230/contract.json' with {
+  type: 'json',
+};
+import firstHeadContract from '../../migrations/snapshots/64d4b64f45a5eed5da75f456d92729b2412d5c23b7d6f01bafaa8bdb542016de/contract.json' with {
+  type: 'json',
+};
+import publicHeadContract from '../../migrations/snapshots/ed091e3f6c2113d8488b1eac15933b77684d2bec75b6522a15afd4cdc96c369e/contract.json' with {
+  type: 'json',
+};
 import contractJson from '../contract.json' with { type: 'json' };
 import {
   PARADEDB_BASELINE_MIGRATION_NAME,
@@ -84,23 +93,41 @@ const paradedbContractSpace = contractSpaceFromJson<Contract<SqlStorage>>({
   spaceId: PARADEDB_SPACE_ID,
   contractJson,
   migrations: [
-    { dirName: PARADEDB_BASELINE_MIGRATION_NAME, metadata: baselineMetadata, ops: baselineOps },
-    { dirName: PARADEDB_UPGRADE_MIGRATION_NAME, metadata: upgradeMetadata, ops: upgradeOps },
-    { dirName: PARADEDB_INSTALL_MIGRATION_NAME, metadata: installMetadata, ops: installOps },
+    {
+      dirName: PARADEDB_BASELINE_MIGRATION_NAME,
+      metadata: baselineMetadata,
+      ops: baselineOps,
+      endContractJson: firstHeadContract,
+    },
+    {
+      dirName: PARADEDB_UPGRADE_MIGRATION_NAME,
+      metadata: upgradeMetadata,
+      ops: upgradeOps,
+      endContractJson: publicHeadContract,
+    },
+    {
+      dirName: PARADEDB_INSTALL_MIGRATION_NAME,
+      metadata: installMetadata,
+      ops: installOps,
+      endContractJson: publicHeadContract,
+    },
     {
       dirName: PARADEDB_SEARCH_PATH_MIGRATION_NAME,
       metadata: searchPathMetadata,
       ops: searchPathOps,
+      endContractJson: headContract,
     },
     {
       dirName: PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
       metadata: searchPathInstallMetadata,
       ops: searchPathInstallOps,
+      endContractJson: headContract,
     },
     {
       dirName: PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
       metadata: firstHeadInstallMetadata,
       ops: firstHeadInstallOps,
+      endContractJson: headContract,
     },
   ],
   headRef,

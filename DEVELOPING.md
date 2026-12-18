@@ -55,8 +55,8 @@ The contract build, the migrations, the tests and the demo also import:
 
 <!-- entrypoints:development -->
 - `@prisma/orm-family-sql/contract/normal-form`
-- `@prisma/orm-family-sql/operations`
 - `@prisma/orm-family-sql/orm-client`
+- `@prisma/orm-framework/operations`
 - `@prisma/orm-framework/utils/defined`
 - `@prisma/orm-postgres/adapter/column-types`
 - `@prisma/orm-postgres/config`
@@ -66,7 +66,6 @@ The contract build, the migrations, the tests and the demo also import:
 - `@prisma/orm-postgres/runtime`
 - `@prisma/orm-postgres/static`
 - `@prisma/orm-target-postgres/target/migration`
-- `@prisma/orm-toolchain/migration-tools/aggregate`
 - `@prisma/orm-toolchain/migration-tools/hash`
 <!-- /entrypoints:development -->
 
@@ -78,12 +77,12 @@ The `@prisma/orm-*` packages that the shipped code imports are peer dependencies
 
 ## The contract space
 
-The extension owns a small contract and migrations of its own, which the ORM applies beside an application's: they install the `pg_search` extension. The descriptor in `src/exports/control.ts` imports the emitted `contract.json`, each migration's `migration.json` and `ops.json`, and `migrations/refs/head.json`, so they are bundled into `dist/control.mjs`.
+The extension owns a small contract and migrations of its own, which the ORM applies beside an application's: they install the `pg_search` extension. The descriptor in `src/exports/control.ts` imports the emitted `contract.json`, each migration's `migration.json` and `ops.json`, the snapshot `contract.json` each migration ends at (from `migrations/snapshots/`, so that an application can store the contract of every migration it applies), and `migrations/refs/head.json`, so they are bundled into `dist/control.mjs`.
 
 - After changing `src/contract.prisma`, run `pnpm build:contract-space` in the package. It runs `prisma contract emit` with `prisma.config.ts`, which uses the database package's `defineConfig`, as an application does. The emitted `contract.d.ts` imports its types from `@prisma/orm-postgres/contract-types`.
 - `pnpm typecheck` also checks the emitted `contract.d.ts` files, including the migration snapshots, without `skipLibCheck`, so a name the emitter imports that the published types module lacks fails the check.
 - The emitted `contract.d.ts` files are not published, so the package does not list `@prisma/orm-postgres`, which they import, as a peer. The tarball holds only `dist/` (`files` in the package's `package.json`), the descriptor bundles `contract.json` and the migrations' JSON as values, and no declaration in `dist/` imports a contract type: the published declarations import only `@prisma/orm-family-sql` and `@prisma/orm-framework`. `pnpm check:publish-deps` reads every JavaScript and declaration file in the tarball and fails on an import of a package that is not a dependency or a peer, so a change that ships a `contract.d.ts`, or a declaration that reaches one, fails there. Keep it that way: [ADR 329](https://github.com/prisma/orm/blob/main/docs/architecture%20docs/adrs/ADR%20329%20-%20An%20application%20lists%20the%20platform%20packages%20and%20our%20packages%20name%20each%20other%20as%20peers.md) says an extension lists the platform packages it uses and no facade, and lists a facade only when it uses that facade's own code, as the Supabase extension does with the client it wraps. Shipping the contract's types would tie this package to the PostgreSQL facade for types alone.
-- Each `migrations/<name>/migration.ts` re-emits its `ops.json` and `migration.json` when run: `pnpm exec tsx migrations/<name>/migration.ts`. A published migration's operations never change, so re-run only the newest ones. The oldest, `20260601T0000_install_pg_search_extension`, was emitted by an earlier release, and its `ops.json` is kept as it was published. Every migration's hashes (`from`, `to`, `migrationHash` and the snapshots it imports) were rewritten once, by the ORM's `contract-hash-inputs` script, for the first ORM release after `8.0.0-rc.25`, which computes every contract hash by new rules.
+- Each `migrations/<name>/migration.ts` re-emits its `ops.json` and `migration.json` when run: `pnpm exec tsx migrations/<name>/migration.ts`. A published migration's operations never change, so re-run only the newest ones. The oldest, `20260601T0000_install_pg_search_extension`, was emitted by an earlier release, and its `ops.json` is kept as it was published. Every migration's hashes (`from`, `to`, `migrationHash` and the snapshots it imports) were rewritten by the ORM's `contract-hash-inputs` script for the first ORM release after `8.0.0-rc.25`, which computes every contract hash by new rules. For `8.0.0-rc.29` the ORM's `unbound-namespace-id` script rewrote the hashes of the migrations that end at the head again, because that release renames the namespace id `__unbound__`, where the contract declares `pg_search`, to `unbound`.
 
 The upgrade migration from the first head, `20261029T1342_declare_pg_search_extension`, runs `CREATE EXTENSION IF NOT EXISTS "pg_search" WITH SCHEMA "public"`, and `pg_search` can only be installed in schema `paradedb`. `20261129T0117_install_pg_search_from_first_head` goes from the first head straight to the current head with the statement the empty-database migration uses, so the published migration is no longer reached. No database that a version published from the Prisma ORM repository created can take the new route either: the ORM release after `8.0.0-rc.25` changed every hash, such a database's contract signature names the old hash of the first head, and an application signs each existing database at the extension's head when it upgrades (`prisma db sign`), which needs `pg_search` to be installed already. The changelog tells the owner of a database without it to create it by hand. The migration stays so that the migration history has a working route from every contract it names.
 
@@ -108,6 +107,10 @@ The `prisma` package depends on one exact `@prisma/orm-toolchain` and `@prisma/o
 What we found here is a case that check would not catch. When the workspace's ORM packages are a different version from the CLI's toolchain, the CLI runs its own toolchain against the newer config, without a warning. Here `prisma@8.0.0-rc.36`, whose toolchain is `8.0.0-rc.25`, wrote `src/contract.json` in the earlier file format (`"schemaVersion": "1"`, where `8.0.0-rc.25-dev.25` writes `"formatVersion": 1`). Both versions belong to release 8.0, so a check that compares major and minor would let them run together.
 
 Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
+
+### The route `db migrate` takes through a contract space is not published
+
+Prisma ORM `8.0.0-rc.28` published `createAggregateContractSpace` and `resolveRecordedPath` in `@prisma/orm-toolchain/migration-tools/aggregate`, and this package's unit tests used them to check which of its migrations take an empty database, and a database on the first head, to the head. In `8.0.0-rc.29` that path exports only the type `AggregateMigrationEdgeRef`, and no entrypoint publishes the two functions. Without a database, `prisma migration status --space paradedb` in an application still shows the route from an empty database, but it cannot start a route from a contract inside the extension's own space, such as the first head. Workaround: the journey tests in `test/database/journey.test.ts` run `prisma db migrate` from each starting point and read the ledger.
 
 ### A pack cannot say that its extension requires another
 
@@ -156,7 +159,7 @@ This repository is the reference for a Prisma ORM extension built outside the OR
 For any author outside the ORM repository:
 
 - the root tooling: `biome.jsonc` with `biome-plugins/` (no bare casts, no bare throws, the restricted imports), `tsconfig.base.json`, `.husky/` and `lint-staged.config.mjs`, `scripts/check-commit-signoff.mjs`, `.tool-versions`, `.gitattributes`, `.gitignore`;
-- `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge`, `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI, when present, are temporary: they exist only while no `prisma` release depends on the toolchain the package installs. Do not copy them. The nightly runs add the release-age exclusions they need themselves;
+- `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge` with its exclusion of Prisma's own packages (`@prisma/*` and `prisma`, which this package is tested against the day they are published), `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI, when present, are temporary: they exist only while no `prisma` release depends on the toolchain the package installs. Do not copy them. The nightly runs add the release-age exclusions they need themselves;
 - `scripts/`, apart from `regen-head-migrations.mjs`, which only an extension with a contract space needs. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
 - `.github/workflows/ci.yml` apart from the `test-database` job, `publish.yml` (the package's folder is in its `paths` and its publish steps), `compat-dev.yml` apart from its database steps (its runs and `scripts/use-orm-tag.mjs` are general), the setup action and Dependabot;
 - `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;

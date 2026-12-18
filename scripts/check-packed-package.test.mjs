@@ -125,6 +125,16 @@ describe('publishProblems', () => {
     );
   });
 
+  it("refuses an override of an ORM package of the CLI's own dependency", () => {
+    deepStrictEqual(
+      publishProblems(
+        { peerDependencies: { '@prisma/orm-framework': '^8.0.1' } },
+        { '@prisma/composer-prisma-cloud>@prisma/orm-toolchain': '8.0.1-dev.116' },
+      ).length,
+      1,
+    );
+  });
+
   it('accepts released versions and no override', () => {
     deepStrictEqual(
       publishProblems({ peerDependencies: { '@prisma/orm-framework': '^8.0.1' } }, {}),

@@ -179,6 +179,8 @@ Versions up to `8.0.0-rc.29` declared `pg_search` in a contract of their own and
 2. Run `prisma contract emit`. It removes `migrations/paradedb/`. Keep `migrations/snapshots/`: Prisma reads it to recognise the old `paradedb` contract signature row as one it may remove.
 3. Run `prisma migration plan` and `prisma db migrate` as usual, or `prisma db sign` if you adopt databases that way. On a database that already has `pg_search`, the new migration's `CREATE EXTENSION IF NOT EXISTS` does nothing, and the command removes the old `paradedb` signature row.
 
+A project upgrading from a release candidate before `8.0.0-rc.29` must first run `8.0.0-rc.29`'s `prisma db migrate` on every database. If it skipped that, a database's old `paradedb` signature row names a contract whose snapshot `8.0.0-rc.29`'s upgrade script renamed, and Prisma reports the row as an orphan. Restore that `migrations/snapshots/<old hash>/` folder from version control, and the next command that writes contract signatures removes the row.
+
 ## Entrypoints
 
 | Entrypoint | What it is |

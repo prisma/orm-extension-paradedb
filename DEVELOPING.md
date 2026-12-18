@@ -156,7 +156,7 @@ For any author outside the ORM repository:
 - `scripts/`. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
 - `.github/workflows/ci.yml` apart from the `test-database` job, `publish.yml` (the package's folder is in its `paths` and its publish steps), `compat-dev.yml` apart from its database steps (its runs and `scripts/use-orm-tag.mjs` are general), the setup action and Dependabot;
 - `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;
-- the CLI-driven test helpers: `test/support/prisma-cli.ts`, the declaration-emit test, the test of the published id (`test/published-identity.test.ts`) and the demo's PSL round trip (`examples/paradedb-demo/test/psl-round-trip.test.ts`).
+- the CLI-driven test helpers: `test/support/prisma-cli.ts`, the declaration-emit test and the test of the published id (`test/published-identity.test.ts`).
 
 For a package Prisma publishes, also: `.github/workflows/pr-code-security.yml`, which calls the Prisma organisation's shared workflow with its secrets; `CODEOWNERS`, which names a Prisma team; the issue templates' links; and the `@prisma` scope, on which publishing needs Prisma's rights. A community package is named `prisma-orm-<name>` instead (ADR 308), chooses its own license, and sets up its own secret scanning.
 

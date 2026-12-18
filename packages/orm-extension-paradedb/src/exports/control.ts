@@ -74,7 +74,7 @@ import headContract from '../../migrations/snapshots/9dd314034115c4ff7aaca8ff62d
 import firstHeadContract from '../../migrations/snapshots/64d4b64f45a5eed5da75f456d92729b2412d5c23b7d6f01bafaa8bdb542016de/contract.json' with {
   type: 'json',
 };
-import secondHeadContract from '../../migrations/snapshots/ed091e3f6c2113d8488b1eac15933b77684d2bec75b6522a15afd4cdc96c369e/contract.json' with {
+import publicHeadContract from '../../migrations/snapshots/ed091e3f6c2113d8488b1eac15933b77684d2bec75b6522a15afd4cdc96c369e/contract.json' with {
   type: 'json',
 };
 import contractJson from '../contract.json' with { type: 'json' };
@@ -103,13 +103,13 @@ const paradedbContractSpace = contractSpaceFromJson<Contract<SqlStorage>>({
       dirName: PARADEDB_UPGRADE_MIGRATION_NAME,
       metadata: upgradeMetadata,
       ops: upgradeOps,
-      endContractJson: secondHeadContract,
+      endContractJson: publicHeadContract,
     },
     {
       dirName: PARADEDB_INSTALL_MIGRATION_NAME,
       metadata: installMetadata,
       ops: installOps,
-      endContractJson: secondHeadContract,
+      endContractJson: publicHeadContract,
     },
     {
       dirName: PARADEDB_SEARCH_PATH_MIGRATION_NAME,

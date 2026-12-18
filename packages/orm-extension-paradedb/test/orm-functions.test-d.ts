@@ -32,6 +32,22 @@ describe("the ORM's functions for ParadeDB's query operations", () => {
     expectTypeOf<Mismatches<QueryOperationTypes<CT>>>().toEqualTypeOf<never>();
   });
 
+  test('cover every operation the package declares', () => {
+    expectTypeOf<QueryOperationNames<QueryOperationTypes<CT>>>().toEqualTypeOf<
+      | 'paradeDbMatch'
+      | 'paradeDbMatchAny'
+      | 'paradeDbMatchAll'
+      | 'paradeDbTerm'
+      | 'paradeDbPhrase'
+      | 'paradeDbFuzzy'
+      | 'paradeDbBoost'
+      | 'paradeDbConst'
+      | 'paradeDbSlop'
+      | 'paradeDbProximity'
+      | 'paradeDbScore'
+    >();
+  });
+
   test('keep the methods of the proximity chain', () => {
     expectTypeOf<
       ReturnType<OrmFunctionsOf<CT, QueryOperationTypes<CT>>['paradeDbProximity']>

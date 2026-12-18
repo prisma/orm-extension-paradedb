@@ -4,14 +4,14 @@
  *
  * Usage: node scripts/check-application.mjs <directory>
  *
- * The application is written to `<directory>`, which must not exist or be empty; CI passes a folder outside the repository. Its manifest is the one ADR 329 gives an application: the database package (`@prisma/orm-postgres`), every package it names as a peer, the packed tarball of this package, and the `prisma` CLI, each ORM package on the line a user writes for the version this repository develops against (see `userLine`). pnpm installs it from the registry with strict peer dependencies, so a peer range of this package that the application does not satisfy fails the check. Then:
+ * The application is written to `<directory>`, which must not exist or be empty; CI passes a folder outside the repository. Its manifest is the one ADR 329 gives an application: the database package (`@prisma/orm-postgres`), every package it names as a peer, the packed tarball of this package, and the `prisma` CLI, each ORM package on the line a user writes for the version this repository develops against (see `userLine`). pnpm installs it from the registry with strict peer dependencies, so a peer range of this package that the application does not satisfy fails the check (see below for the exception). Then:
  *
  * - the lockfile has one copy of each ORM package;
  * - `prisma contract emit` emits a TypeScript contract that declares `pg_search` and has a `bm25` index;
  * - `tsc` typechecks a file that imports every entrypoint of this package and the emitted contract;
  * - declaration emit passes for an exported contract without this package, and for one with a `bm25` index.
  *
- * The application takes the repository's release-age settings, so it installs the versions the repository does, and its `prisma>@prisma/orm-*` overrides while they exist, because without them the CLI writes the contract in its own copy's older format (DEVELOPING.md, "The `prisma` CLI brings its own copy of the toolchain").
+ * The application takes the repository's release-age settings, so it installs the versions the repository does, and its overrides of the CLI's ORM packages while they exist, because without them the CLI writes the contract in its own copy's older format (DEVELOPING.md, "The `prisma` CLI brings its own copy of the toolchain"). While they exist, the CLI's own peer dependencies cannot all be met, so the install is strict about peers only without them; a release is never built with them.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -218,7 +218,7 @@ function main() {
       packages: ['.'],
       minimumReleaseAge: workspace.minimumReleaseAge,
       minimumReleaseAgeExclude: workspace.minimumReleaseAgeExclude,
-      strictPeerDependencies: true,
+      strictPeerDependencies: Object.keys(cliOverrides).length === 0,
       overrides: cliOverrides,
     }),
   );

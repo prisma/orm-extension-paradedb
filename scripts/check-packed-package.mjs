@@ -134,7 +134,7 @@ export function publishProblems(manifest, overrides) {
       ),
   );
   for (const key of Object.keys(overrides)) {
-    if (key.startsWith('prisma>')) {
+    if (key.startsWith('prisma>') || key.includes('>@prisma/orm-')) {
       problems.push(
         `pnpm-workspace.yaml overrides ${key}: the package was built and tested with a CLI that an application does not get. Move the catalog's prisma to a release that depends on the same toolchain, and delete the override`,
       );

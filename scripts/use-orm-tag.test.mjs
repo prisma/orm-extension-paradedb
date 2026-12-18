@@ -76,6 +76,20 @@ describe('cliOverrides', () => {
     );
   });
 
+  it("moves an override of an ORM package of the CLI's own dependency to the new version", () => {
+    deepStrictEqual(
+      cliOverrides(
+        { '@prisma/composer-prisma-cloud>@prisma/orm-toolchain': '8.0.1-dev.1' },
+        ['@prisma/orm-toolchain'],
+        versions,
+      ),
+      {
+        '@prisma/composer-prisma-cloud>@prisma/orm-toolchain': DEV,
+        'prisma>@prisma/orm-toolchain': DEV,
+      },
+    );
+  });
+
   it('refuses a CLI dependency the workspace does not install', () => {
     throws(() => cliOverrides({}, ['@prisma/orm-family-sql'], versions), /no workspace manifest/);
   });

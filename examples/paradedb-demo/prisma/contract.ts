@@ -1,6 +1,12 @@
 import paradedb from '@prisma/orm-extension-paradedb/pack';
 import { int4Column, textColumn } from '@prisma/orm-postgres/adapter/column-types';
-import { defineContract, postgres18, postgresDriver } from '@prisma/orm-postgres/contract-builder';
+import {
+  defineContract,
+  extension,
+  postgres18,
+  postgresDriver,
+  unbound,
+} from '@prisma/orm-postgres/contract-builder';
 
 export const contract = defineContract(
   { requiredCapabilities: [...postgres18, ...postgresDriver], extensions: { paradedb } },
@@ -15,6 +21,7 @@ export const contract = defineContract(
     });
 
     return {
+      entities: [extension('pg_search', { namespace: unbound })],
       models: {
         Item: Item.sql(({ cols, constraints }) => ({
           table: 'item',

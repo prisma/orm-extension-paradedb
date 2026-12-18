@@ -21,6 +21,7 @@ const ORM_SCOPE = '@prisma/orm-';
 const FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 const CLI = 'prisma';
 const CLI_ENGINE = '@prisma/cli-engine';
+const NESTED_ORM_OVERRIDE = /^(?!prisma>)[^>]+>(@prisma\/orm-[^@>]+)$/;
 
 /** Every `@prisma/orm-*` package the manifests name, apart from this repository's own. */
 export function ormPackageNames(manifests, self) {
@@ -42,9 +43,13 @@ export function rewriteManifest(manifest, versions) {
   return rewritten;
 }
 
-/** The `prisma>` overrides for each ORM package the CLI depends on, at the version the workspace now installs, beside the overrides that concern other packages. */
+/** The `prisma>` overrides for each ORM package the CLI depends on, at the version the workspace now installs, beside the overrides that concern other packages. An override of an ORM package of one of the CLI's own dependencies, such as `@prisma/composer-prisma-cloud>@prisma/orm-toolchain`, moves to the same version. */
 export function cliOverrides(overrides, cliDependencyNames, versions) {
   const kept = withoutCliOverrides(overrides);
+  for (const [key, version] of Object.entries(overrides)) {
+    const name = NESTED_ORM_OVERRIDE.exec(key)?.[1];
+    if (name !== undefined) kept[key] = versions[name] ?? version;
+  }
   for (const name of cliDependencyNames.filter((name) => name.startsWith(ORM_SCOPE)).sort()) {
     if (versions[name] === undefined) {
       throw new Error(`The prisma CLI depends on ${name}, which no workspace manifest names`);
@@ -54,10 +59,10 @@ export function cliOverrides(overrides, cliDependencyNames, versions) {
   return kept;
 }
 
-/** The overrides without any for the CLI's own ORM packages, as an application has. */
+/** The overrides without any of an ORM package, as an application has. */
 export function withoutCliOverrides(overrides) {
   return Object.fromEntries(
-    Object.entries(overrides).filter(([key]) => !key.startsWith(`prisma>${ORM_SCOPE}`)),
+    Object.entries(overrides).filter(([key]) => !key.includes(`>${ORM_SCOPE}`)),
   );
 }
 

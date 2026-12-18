@@ -1,22 +1,13 @@
 /**
- * An application beside this package, run through the published `prisma` CLI against the ParadeDB image this repository pins: `db init` on a new database, `db sign` adopting a database that has `pg_search`, and `db migrate` from the package's older heads to the current one.
+ * An application beside this package, run through the published `prisma` CLI against the ParadeDB image this repository pins: `db init` on a new database, `db sign` adopting a database that has `pg_search`, and the upgrade of a database that a version with a contract space set up. The application's contract declares `pg_search` in the unbound namespace (`test/fixtures/journey/contract.prisma`), as the user guide tells users to; the package declares no extension of its own.
  *
  * Facts about the image these tests follow: its bootstrap script installs `vector` and `pg_search` in `template1`, so a new database has both; `pg_search.control` names `schema = paradedb` and `requires = 'vector'`, so `pg_search` is always in schema `paradedb` and needs `vector`. The databases put `paradedb` on the search path unless a test says otherwise (see `../support/paradedb-server.ts`).
  *
  * Fails when `PARADEDB_URL` is not set or the server cannot be reached; the message says how to start the server this repository pins.
  */
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  PARADEDB_BASELINE_MIGRATION_NAME,
-  PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
-  PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
-  PARADEDB_SEARCH_PATH_MIGRATION_NAME,
-  PARADEDB_SPACE_ID,
-  PARADEDB_UPGRADE_MIGRATION_NAME,
-} from '../../src/core/constants';
-import paradedb from '../../src/exports/control';
 import { type DatabaseOptions, withClient, withDatabase } from '../support/paradedb-server';
 import {
   type CliResult,
@@ -26,19 +17,6 @@ import {
 } from '../support/prisma-cli';
 
 const JOURNEY_TIMEOUT = 120_000;
-
-const space = paradedb.contractSpace!;
-const headHash = space.headRef.hash;
-
-function migration(dirName: string) {
-  const found = space.migrations.find((m) => m.dirName === dirName);
-  if (found === undefined) throw new Error(`the package has no migration ${dirName}`);
-  return found;
-}
-
-const oldHead = migration(PARADEDB_BASELINE_MIGRATION_NAME).metadata;
-const oldHeadInvariant = oldHead.providedInvariants[0]!;
-const publicHead = migration(PARADEDB_UPGRADE_MIGRATION_NAME).metadata.to;
 
 interface Project {
   readonly directory: string;
@@ -87,39 +65,18 @@ async function extensionSchemas(project: Project): Promise<Record<string, string
   return Object.fromEntries(result.rows.map((row) => [row.extname, row.nspname]));
 }
 
-async function appliedMigrations(project: Project): Promise<readonly string[]> {
+async function signedSpaces(project: Project): Promise<readonly string[]> {
   const result = await query(
     project,
-    'SELECT migration_name FROM prisma.ledger WHERE space = $1 ORDER BY id',
-    [PARADEDB_SPACE_ID],
+    "SELECT space FROM prisma.signatures WHERE space <> '_prisma' ORDER BY space",
   );
-  return result.rows.map((row) => row.migration_name);
-}
-
-async function signature(project: Project) {
-  const result = await query(
-    project,
-    'SELECT core_hash, invariants FROM prisma.signatures WHERE space = $1',
-    [PARADEDB_SPACE_ID],
-  );
-  return result.rows.map((row) => ({ hash: row.core_hash, invariants: row.invariants }));
+  return result.rows.map((row) => row.space);
 }
 
 async function createApplicationTable(project: Project): Promise<void> {
   await query(
     project,
     'CREATE TABLE "user" (id integer NOT NULL, email text NOT NULL, PRIMARY KEY (id))',
-  );
-}
-
-async function signOnOldHead(project: Project): Promise<void> {
-  await prisma(project, ['migration', 'plan', '--name', 'init']);
-  await createApplicationTable(project);
-  await prisma(project, ['db', 'sign']);
-  await query(
-    project,
-    'UPDATE prisma.signatures SET core_hash = $1, invariants = $2::text[] WHERE space = $3',
-    [oldHead.to, [oldHeadInvariant], PARADEDB_SPACE_ID],
   );
 }
 
@@ -135,25 +92,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
 
         await prisma(project, ['db', 'init']);
 
-        expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
-        await prisma(project, ['db', 'verify', '--strict']);
-      });
-    },
-    JOURNEY_TIMEOUT,
-  );
-
-  it(
-    'takes a new database to the head with db migrate through the one-step migration',
-    async () => {
-      await withProject(async (project) => {
-        await prisma(project, ['migration', 'plan', '--name', 'init']);
-
-        await prisma(project, ['db', 'migrate']);
-
-        expect(await appliedMigrations(project)).toEqual([
-          PARADEDB_SEARCH_PATH_INSTALL_MIGRATION_NAME,
-        ]);
-        expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
+        expect(await signedSpaces(project)).toEqual(['app']);
         await prisma(project, ['db', 'verify', '--strict']);
       });
     },
@@ -170,7 +109,7 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
           await prisma(project, ['db', 'init']);
 
           expect(await extensionSchemas(project)).toMatchObject({ pg_search: 'paradedb' });
-          expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
+          expect(await signedSpaces(project)).toEqual(['app']);
           await prisma(project, ['db', 'verify', '--strict']);
         },
         { template: 'template0' },
@@ -225,7 +164,93 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
 
         await prisma(project, ['db', 'sign']);
 
-        expect(await signature(project)).toEqual([{ hash: headHash, invariants: [] }]);
+        expect(await signedSpaces(project)).toEqual(['app']);
+        await prisma(project, ['db', 'verify', '--strict']);
+      });
+    },
+    JOURNEY_TIMEOUT,
+  );
+});
+
+const UPGRADE_FIXTURE = join(packageDirectory, 'test', 'fixtures', 'upgrade');
+const OLD_HEAD_SNAPSHOT = join(
+  UPGRADE_FIXTURE,
+  'migrations',
+  'snapshots',
+  '9dd314034115c4ff7aaca8ff62db8f54f55acc7aa0c3f2e4d55fb56bb94c0230',
+  'contract.json',
+);
+
+/** The contract the project's one application migration ends at, which its `db` ref names, as a project's ref does once it has deployed. */
+function appHead(directory: string): string {
+  const appMigrations = join(directory, 'migrations', 'app');
+  const [migration] = readdirSync(appMigrations).filter((name) => /^\d/.test(name));
+  if (migration === undefined) throw new Error('the project has no application migration');
+  return JSON.parse(readFileSync(join(appMigrations, migration, 'migration.json'), 'utf8')).to;
+}
+
+/**
+ * A project and database as version `8.0.0-rc.29` of this package, the last with a contract space, left them: the application's own migration applied, a `paradedb` contract signature row at that version's head, its pinned folder `migrations/paradedb/` and the head's snapshot. The rows and files are the ones that version wrote (`test/fixtures/upgrade/`); the application contract does not declare `pg_search` yet.
+ */
+function withOldHeadProject(fn: (project: Project) => Promise<void>): Promise<void> {
+  return withDatabase((url) =>
+    withScratchDirectory(async (directory) => {
+      copyFileSync(
+        join(packageDirectory, 'test', 'fixtures', 'journey', 'prisma.config.ts'),
+        join(directory, 'prisma.config.ts'),
+      );
+      copyFileSync(join(UPGRADE_FIXTURE, 'contract.prisma'), join(directory, 'contract.prisma'));
+      const project = { directory, url };
+      await prisma(project, ['contract', 'emit']);
+      await prisma(project, ['migration', 'plan', '--name', 'init']);
+      await prisma(project, ['db', 'migrate']);
+      await prisma(project, ['migration', 'ref', 'set', 'db', appHead(directory)]);
+
+      cpSync(join(UPGRADE_FIXTURE, 'migrations'), join(directory, 'migrations'), {
+        recursive: true,
+      });
+      const oldHead = JSON.parse(readFileSync(OLD_HEAD_SNAPSHOT, 'utf8'));
+      await query(
+        project,
+        'INSERT INTO prisma.signatures (space, core_hash, profile_hash, invariants, signed_at) VALUES ($1, $2, $3, $4::text[], now())',
+        [
+          'paradedb',
+          oldHead.storage.storageHash,
+          oldHead.profileHash,
+          ['paradedb:install-pg-search-v1'],
+        ],
+      );
+      await query(project, 'INSERT INTO "user" (id, email) VALUES (1, \'ada@example.com\')');
+      await fn(project);
+    }),
+  );
+}
+
+async function upgrade(project: Project): Promise<void> {
+  copyFileSync(
+    join(packageDirectory, 'test', 'fixtures', 'journey', 'contract.prisma'),
+    join(project.directory, 'contract.prisma'),
+  );
+  await prisma(project, ['contract', 'emit']);
+  expect(existsSync(join(project.directory, 'migrations', 'paradedb'))).toBe(false);
+  await prisma(project, ['migration', 'plan', '--name', 'declare_pg_search']);
+  await prisma(project, ['db', 'migrate']);
+}
+
+describe('the upgrade of a database that a version with a contract space set up', () => {
+  it(
+    'keeps pg_search and the data, and removes the old paradedb signature row',
+    async () => {
+      await withOldHeadProject(async (project) => {
+        expect(await signedSpaces(project)).toEqual(['app', 'paradedb']);
+
+        await upgrade(project);
+
+        expect(await signedSpaces(project)).toEqual(['app']);
+        expect(await extensionSchemas(project)).toMatchObject({ pg_search: 'paradedb' });
+        expect((await query(project, 'SELECT id, email FROM "user"')).rows).toEqual([
+          { id: 1, email: 'ada@example.com' },
+        ]);
         await prisma(project, ['db', 'verify', '--strict']);
       });
     },
@@ -233,62 +258,16 @@ describe('an application beside the ParadeDB extension, on the ParadeDB image', 
   );
 
   it(
-    'moves a database on the old head that has pg_search to the head with db migrate',
+    "creates pg_search in schema paradedb with the application's migration when the database lacks it",
     async () => {
-      await withProject(async (project) => {
-        await signOnOldHead(project);
-
-        await prisma(project, ['db', 'migrate']);
-
-        expect(await signature(project)).toEqual([
-          { hash: headHash, invariants: [oldHeadInvariant] },
-        ]);
-        expect(await appliedMigrations(project)).toEqual([
-          PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
-        ]);
-        await prisma(project, ['db', 'verify', '--strict']);
-      });
-    },
-    JOURNEY_TIMEOUT,
-  );
-
-  it(
-    'moves a database on the old head that lacks pg_search to the head, installing it in schema paradedb',
-    async () => {
-      await withProject(async (project) => {
-        await signOnOldHead(project);
+      await withOldHeadProject(async (project) => {
         await query(project, 'DROP EXTENSION pg_search');
+        expect(await extensionSchemas(project)).toMatchObject({ vector: 'public' });
 
-        await prisma(project, ['db', 'migrate']);
+        await upgrade(project);
 
         expect(await extensionSchemas(project)).toMatchObject({ pg_search: 'paradedb' });
-        expect(await appliedMigrations(project)).toEqual([
-          PARADEDB_FIRST_HEAD_INSTALL_MIGRATION_NAME,
-        ]);
-        expect(await signature(project)).toEqual([
-          { hash: headHash, invariants: [oldHeadInvariant] },
-        ]);
-        await prisma(project, ['db', 'verify', '--strict']);
-      });
-    },
-    JOURNEY_TIMEOUT,
-  );
-
-  it(
-    'moves a database whose contract signature declares pg_search in public to the head with a migration that has no operations',
-    async () => {
-      await withProject(async (project) => {
-        await signOnOldHead(project);
-        await query(project, 'UPDATE prisma.signatures SET core_hash = $1 WHERE space = $2', [
-          publicHead,
-          PARADEDB_SPACE_ID,
-        ]);
-
-        await prisma(project, ['db', 'migrate']);
-
-        expect(migration(PARADEDB_SEARCH_PATH_MIGRATION_NAME).ops).toEqual([]);
-        expect(await appliedMigrations(project)).toEqual([PARADEDB_SEARCH_PATH_MIGRATION_NAME]);
-        expect((await signature(project))[0]?.hash).toBe(headHash);
+        expect(await signedSpaces(project)).toEqual(['app']);
         await prisma(project, ['db', 'verify', '--strict']);
       });
     },

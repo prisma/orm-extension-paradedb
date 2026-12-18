@@ -211,14 +211,14 @@ describe('rangeAccepts', () => {
 });
 
 describe('cliOverrideProblems', () => {
-  const peers = { '@prisma/orm-framework': '^8.0.1' };
+  const developed = { '@prisma/orm-framework': '^8.0.1' };
   const installed = { '@prisma/orm-framework': '8.0.1' };
 
   it('accepts an override equal to the installed version that the CLI still needs', () => {
     deepStrictEqual(
       cliOverrideProblems(
         { 'prisma>@prisma/orm-framework': '8.0.1' },
-        peers,
+        developed,
         { '@prisma/orm-framework': '8.0.0-rc.25' },
         installed,
       ),
@@ -228,7 +228,7 @@ describe('cliOverrideProblems', () => {
 
   it('accepts no override once the CLI depends on the installed version', () => {
     deepStrictEqual(
-      cliOverrideProblems({}, peers, { '@prisma/orm-framework': '8.0.1' }, installed),
+      cliOverrideProblems({}, developed, { '@prisma/orm-framework': '8.0.1' }, installed),
       [],
     );
   });
@@ -237,7 +237,7 @@ describe('cliOverrideProblems', () => {
     deepStrictEqual(
       cliOverrideProblems(
         { 'prisma>@prisma/orm-framework': '8.0.0-rc.25' },
-        peers,
+        developed,
         { '@prisma/orm-framework': '8.0.0-rc.25' },
         installed,
       ).length,
@@ -245,11 +245,11 @@ describe('cliOverrideProblems', () => {
     );
   });
 
-  it('refuses a leftover override, with ranges as peers', () => {
+  it('refuses a leftover override, with ranges as development versions', () => {
     deepStrictEqual(
       cliOverrideProblems(
         { 'prisma>@prisma/orm-framework': '8.0.1' },
-        peers,
+        developed,
         { '@prisma/orm-framework': '8.0.1' },
         installed,
       ).length,
@@ -259,14 +259,16 @@ describe('cliOverrideProblems', () => {
 
   it('refuses a missing override the CLI needs', () => {
     deepStrictEqual(
-      cliOverrideProblems({}, peers, { '@prisma/orm-framework': '8.0.0-rc.25' }, installed).length,
+      cliOverrideProblems({}, developed, { '@prisma/orm-framework': '8.0.0-rc.25' }, installed)
+        .length,
       1,
     );
   });
 
   it('refuses an override of a package that is not a peer', () => {
     deepStrictEqual(
-      cliOverrideProblems({ 'prisma>@prisma/orm-postgres': '8.0.1' }, peers, {}, installed).length,
+      cliOverrideProblems({ 'prisma>@prisma/orm-postgres': '8.0.1' }, developed, {}, installed)
+        .length,
       1,
     );
   });
@@ -275,7 +277,7 @@ describe('cliOverrideProblems', () => {
     deepStrictEqual(
       cliOverrideProblems(
         { '@prisma/orm-framework': '8.0.1', 'prisma@8.0.0>@prisma/orm-framework': '8.0.1' },
-        peers,
+        developed,
         {},
         installed,
       ).length,
@@ -283,8 +285,38 @@ describe('cliOverrideProblems', () => {
     );
   });
 
+  it("accepts an override of an ORM package of the CLI's own dependency, at the installed version", () => {
+    deepStrictEqual(
+      cliOverrideProblems(
+        { '@prisma/composer-prisma-cloud>@prisma/orm-framework': '8.0.1' },
+        developed,
+        { '@prisma/composer-prisma-cloud': '0.41.2' },
+        installed,
+      ),
+      [],
+    );
+  });
+
+  it('refuses such an override for a package the CLI does not depend on, or at another version', () => {
+    deepStrictEqual(
+      cliOverrideProblems(
+        {
+          'other>@prisma/orm-framework': '8.0.1',
+          '@prisma/composer-prisma-cloud>@prisma/orm-framework': '8.0.0',
+        },
+        developed,
+        { '@prisma/composer-prisma-cloud': '0.41.2' },
+        installed,
+      ).length,
+      2,
+    );
+  });
+
   it('ignores overrides of other packages', () => {
-    deepStrictEqual(cliOverrideProblems({ 'esbuild@<0.25': '0.25.0' }, peers, {}, installed), []);
+    deepStrictEqual(
+      cliOverrideProblems({ 'esbuild@<0.25': '0.25.0' }, developed, {}, installed),
+      [],
+    );
   });
 });
 

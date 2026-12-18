@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "skipLibCheck": false,
-    "noEmit": true
-  },
-  "include": ["src/contract.d.ts", "migrations/snapshots/*/contract.d.ts"]
-}

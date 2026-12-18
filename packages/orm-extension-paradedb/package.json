@@ -12,12 +12,11 @@
     "dist"
   ],
   "scripts": {
-    "build:contract-space": "prisma contract emit",
     "build": "tsdown",
     "test": "vitest run",
     "test:database": "vitest run --config vitest.database.config.ts",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project tsconfig.contract.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
     "lint": "biome check . --error-on-warnings",
     "clean": "rm -rf dist dist-tsc dist-tsc-prod coverage"
   },
@@ -26,12 +25,12 @@
   },
   "devDependencies": {
     "@prisma/cli-engine": "catalog:",
-    "@prisma/orm-extension-pgvector": "8.0.0-rc.29",
-    "@prisma/orm-family-sql": "8.0.0-rc.29",
-    "@prisma/orm-framework": "8.0.0-rc.29",
-    "@prisma/orm-postgres": "8.0.0-rc.29",
-    "@prisma/orm-target-postgres": "8.0.0-rc.29",
-    "@prisma/orm-toolchain": "8.0.0-rc.29",
+    "@prisma/orm-extension-pgvector": "8.0.1-dev.116",
+    "@prisma/orm-family-sql": "8.0.1-dev.116",
+    "@prisma/orm-framework": "8.0.1-dev.116",
+    "@prisma/orm-postgres": "8.0.1-dev.116",
+    "@prisma/orm-target-postgres": "8.0.1-dev.116",
+    "@prisma/orm-toolchain": "8.0.1-dev.116",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -39,14 +38,12 @@
     "prisma": "catalog:",
     "temporal-polyfill": "catalog:",
     "tsdown": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@prisma/orm-family-sql": "8.0.0-rc.29",
-    "@prisma/orm-framework": "8.0.0-rc.29",
-    "@prisma/orm-toolchain": "8.0.0-rc.29",
+    "@prisma/orm-family-sql": "8.0.1-dev.116",
+    "@prisma/orm-framework": "8.0.1-dev.116",
     "typescript": ">=5.9"
   },
   "peerDependenciesMeta": {

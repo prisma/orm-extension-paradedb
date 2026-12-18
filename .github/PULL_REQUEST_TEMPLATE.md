@@ -24,7 +24,7 @@ Before you submit:
 
 ## Upgrade notes
 
-<!-- What an application using this package must change, if anything: a new peer version of the @prisma/orm-* packages, a new migration in the extension's contract space, a renamed operation. Also add a line under `Unreleased` in CHANGELOG.md. If nothing changes for an application, write "n/a". -->
+<!-- What an application using this package must change, if anything: a new peer version of the @prisma/orm-* packages, a change to the extensions their contract must declare, a renamed operation. Also add a line under `Unreleased` in CHANGELOG.md. If nothing changes for an application, write "n/a". -->
 
 ## Checklist
 

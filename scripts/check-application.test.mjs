@@ -1,6 +1,6 @@
 import { deepStrictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applicationManifest, userLine } from './check-application.mjs';
+import { applicationManifest, declaresExtension, userLine } from './check-application.mjs';
 
 describe('applicationManifest', () => {
   it("lists the facade, the facade's required peers, the tarball and the CLI", () => {
@@ -37,5 +37,28 @@ describe('userLine', () => {
       '^8.0.1',
       '~8.0.1-ea.0',
     ]);
+  });
+});
+
+describe('declaresExtension', () => {
+  const contractWith = (key) => ({
+    storage: {
+      namespaces: {
+        public: { entries: { table: {} } },
+        [key]: { entries: { extension: { pg_search: { kind: 'extension', name: 'pg_search' } } } },
+      },
+    },
+  });
+
+  it('finds the extension whatever the namespace key, and not one the contract lacks', () => {
+    deepStrictEqual(
+      [
+        declaresExtension(contractWith('__unbound__'), 'pg_search'),
+        declaresExtension(contractWith('unbound'), 'pg_search'),
+        declaresExtension(contractWith('unbound'), 'vector'),
+        declaresExtension({ storage: { namespaces: {} } }, 'pg_search'),
+      ],
+      [true, true, false, false],
+    );
   });
 });

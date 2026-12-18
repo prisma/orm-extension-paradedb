@@ -21,7 +21,7 @@
     "check:publish-deps": "node scripts/check-packed-package.mjs",
     "check:application": "node scripts/check-application.mjs",
     "check:clean-tree": "node scripts/check-clean-tree.mjs",
-    "fixtures:emit": "pnpm --recursive --if-present run build:contract-space && node scripts/regen-head-migrations.mjs && pnpm --recursive --filter './examples/*' --if-present run emit",
+    "fixtures:emit": "pnpm --recursive --filter './examples/*' --if-present run emit",
     "fixtures:check": "pnpm fixtures:emit && pnpm --recursive --if-present run migration:check && node scripts/check-clean-tree.mjs",
     "clean": "pnpm --recursive run clean",
     "prepare": "husky"

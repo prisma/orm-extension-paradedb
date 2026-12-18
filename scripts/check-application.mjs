@@ -4,14 +4,14 @@
  *
  * Usage: node scripts/check-application.mjs <directory>
  *
- * The application is written to `<directory>`, which must not exist or be empty; CI passes a folder outside the repository. Its manifest is the one ADR 329 gives an application: the database package (`@prisma/orm-postgres`), every package it names as a peer, the packed tarball of this package, and the `prisma` CLI, each ORM package on the line a user writes for the version this repository develops against (see `userLine`). pnpm installs it from the registry with strict peer dependencies, so a peer range of this package that the application does not satisfy fails the check. Then:
+ * The application is written to `<directory>`, which must not exist or be empty; CI passes a folder outside the repository. Its manifest is the one ADR 329 gives an application: the database package (`@prisma/orm-postgres`), every package it names as a peer, the packed tarball of this package, and the `prisma` CLI, each ORM package on the line a user writes for the version this repository develops against (see `userLine`). pnpm installs it from the registry with strict peer dependencies, so a peer range of this package that the application does not satisfy fails the check (see below for the exception). Then:
  *
  * - the lockfile has one copy of each ORM package;
- * - `prisma contract emit` emits a TypeScript contract with a `bm25` index;
+ * - `prisma contract emit` emits a TypeScript contract that declares `pg_search` and has a `bm25` index;
  * - `tsc` typechecks a file that imports every entrypoint of this package and the emitted contract;
  * - declaration emit passes for an exported contract without this package, and for one with a `bm25` index.
  *
- * The application takes the repository's release-age settings, so it installs the versions the repository does, and its `prisma>@prisma/orm-*` overrides while they exist, because without them the CLI writes the contract in its own copy's older format (DEVELOPING.md, "The `prisma` CLI brings its own copy of the toolchain").
+ * The application takes the repository's release-age settings, so it installs the versions the repository does, and its overrides of the CLI's ORM packages while they exist, because without them the CLI writes the contract in its own copy's older format (DEVELOPING.md, "The `prisma` CLI brings its own copy of the toolchain"). While they exist, the CLI's own peer dependencies cannot all be met, so the install is strict about peers only without them; a release is never built with them.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -36,6 +36,12 @@ function installedManifest(packageDirectory, name) {
 export function userLine(version) {
   if (takesExactPin(version)) return version;
   return (parseVersion(version)?.prerelease.length ?? 0) > 0 ? `~${version}` : `^${version}`;
+}
+
+export function declaresExtension(contract, name) {
+  return Object.values(contract.storage?.namespaces ?? {}).some(
+    (namespace) => namespace?.entries?.extension?.[name] !== undefined,
+  );
 }
 
 export function applicationManifest({ extension, facade, tarball, installedVersion, devVersion }) {
@@ -74,7 +80,13 @@ export default definePrismaConfig({
 `,
   'prisma/contract.ts': `import paradedb from '@prisma/orm-extension-paradedb/pack';
 import { int4Column, textColumn } from '@prisma/orm-postgres/adapter/column-types';
-import { defineContract, postgres18, postgresDriver } from '@prisma/orm-postgres/contract-builder';
+import {
+  defineContract,
+  extension,
+  postgres18,
+  postgresDriver,
+  unbound,
+} from '@prisma/orm-postgres/contract-builder';
 
 export const contract = defineContract(
   { requiredCapabilities: [...postgres18, ...postgresDriver], extensions: { paradedb } },
@@ -83,6 +95,7 @@ export const contract = defineContract(
       fields: { id: field.column(int4Column).id(), description: field.column(textColumn) },
     });
     return {
+      entities: [extension('pg_search', { namespace: unbound })],
       models: {
         Item: Item.sql(({ cols, constraints }) => ({
           table: 'item',
@@ -195,7 +208,9 @@ function main() {
   writeFileSync(join(directory, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   const workspace = readWorkspaceYaml(root);
   const cliOverrides = Object.fromEntries(
-    Object.entries(workspace.overrides ?? {}).filter(([key]) => key.startsWith('prisma>')),
+    Object.entries(workspace.overrides ?? {}).filter(
+      ([key]) => key.startsWith('prisma>') || key.includes('>@prisma/orm-'),
+    ),
   );
   writeFileSync(
     join(directory, 'pnpm-workspace.yaml'),
@@ -203,7 +218,7 @@ function main() {
       packages: ['.'],
       minimumReleaseAge: workspace.minimumReleaseAge,
       minimumReleaseAgeExclude: workspace.minimumReleaseAgeExclude,
-      strictPeerDependencies: true,
+      strictPeerDependencies: Object.keys(cliOverrides).length === 0,
       overrides: cliOverrides,
     }),
   );
@@ -220,6 +235,9 @@ function main() {
   const indexes = emitted.storage?.namespaces?.public?.entries?.table?.item?.indexes ?? [];
   if (!indexes.some((index) => index.type === 'bm25' && index.options?.key_field === 'id')) {
     throw new Error(`The emitted contract has no bm25 index: ${JSON.stringify(indexes)}`);
+  }
+  if (!declaresExtension(emitted, 'pg_search')) {
+    throw new Error('The emitted contract does not declare pg_search in any namespace');
   }
 
   must('tsc', run(directory, 'pnpm', ['exec', 'tsc', '--project', 'tsconfig.json']));

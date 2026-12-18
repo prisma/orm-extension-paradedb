@@ -1,13 +1,8 @@
-import type {
-  ExtractCodecTypes,
-  QueryOperationTypesBase,
-} from '@prisma/orm-family-sql/contract/types';
+import type { QueryOperationTypesBase } from '@prisma/orm-family-sql/contract/types';
 import type { OrmFunctionsOf } from '@prisma/orm-family-sql/orm-client';
+import type { CodecTypes as CT } from '@prisma/orm-target-postgres/target/codec-types';
 import { describe, expectTypeOf, test } from 'vitest';
-import type { Contract } from '../src/contract';
 import type { QueryOperationTypes } from '../src/exports/operation-types';
-
-type CT = ExtractCodecTypes<Contract>;
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;

@@ -1,5 +1,9 @@
 // use prisma-8
 
+namespace unbound {
+  extension pg_search {}
+}
+
 namespace public {
   model User {
     id    Int    @id

@@ -7,7 +7,7 @@
  * The application is written to `<directory>`, which must not exist or be empty; CI passes a folder outside the repository. Its manifest is the one ADR 329 gives an application: the database package (`@prisma/orm-postgres`), every package it names as a peer, the packed tarball of this package, and the `prisma` CLI, each ORM package on the line a user writes for the version this repository develops against (see `userLine`). pnpm installs it from the registry with strict peer dependencies, so a peer range of this package that the application does not satisfy fails the check. Then:
  *
  * - the lockfile has one copy of each ORM package;
- * - `prisma contract emit` emits a TypeScript contract with a `bm25` index;
+ * - `prisma contract emit` emits a TypeScript contract that declares `pg_search` and has a `bm25` index;
  * - `tsc` typechecks a file that imports every entrypoint of this package and the emitted contract;
  * - declaration emit passes for an exported contract without this package, and for one with a `bm25` index.
  *
@@ -74,7 +74,13 @@ export default definePrismaConfig({
 `,
   'prisma/contract.ts': `import paradedb from '@prisma/orm-extension-paradedb/pack';
 import { int4Column, textColumn } from '@prisma/orm-postgres/adapter/column-types';
-import { defineContract, postgres18, postgresDriver } from '@prisma/orm-postgres/contract-builder';
+import {
+  defineContract,
+  extension,
+  postgres18,
+  postgresDriver,
+  unbound,
+} from '@prisma/orm-postgres/contract-builder';
 
 export const contract = defineContract(
   { requiredCapabilities: [...postgres18, ...postgresDriver], extensions: { paradedb } },
@@ -83,6 +89,7 @@ export const contract = defineContract(
       fields: { id: field.column(int4Column).id(), description: field.column(textColumn) },
     });
     return {
+      entities: [extension('pg_search', { namespace: unbound })],
       models: {
         Item: Item.sql(({ cols, constraints }) => ({
           table: 'item',
@@ -220,6 +227,9 @@ function main() {
   const indexes = emitted.storage?.namespaces?.public?.entries?.table?.item?.indexes ?? [];
   if (!indexes.some((index) => index.type === 'bm25' && index.options?.key_field === 'id')) {
     throw new Error(`The emitted contract has no bm25 index: ${JSON.stringify(indexes)}`);
+  }
+  if (emitted.storage?.namespaces?.__unbound__?.entries?.extension?.pg_search === undefined) {
+    throw new Error('The emitted contract does not declare pg_search in the unbound namespace');
   }
 
   must('tsc', run(directory, 'pnpm', ['exec', 'tsc', '--project', 'tsconfig.json']));

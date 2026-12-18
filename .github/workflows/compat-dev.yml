@@ -68,7 +68,7 @@ jobs:
         run: pnpm test
       - name: Database tests
         run: pnpm test:database
-      - name: Re-emit the contracts and head migrations, and fail on any difference
+      - name: Re-emit the demo's contract, and fail on any difference
         run: pnpm fixtures:check
       - name: Install the packed package into a new application, emit, typecheck and build type declarations
         run: pnpm check:application "$RUNNER_TEMP/application"

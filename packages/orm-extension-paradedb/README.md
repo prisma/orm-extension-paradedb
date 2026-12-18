@@ -159,8 +159,7 @@ Where the declaration says the extension is:
 | Declaration | Where | For `pg_search` |
 | --- | --- | --- |
 | `namespace unbound { extension pg_search {} }` | any schema on the connection's search path, except Prisma's own schema `prisma` | Use this one. `pg_search` is created with no schema named, and PostgreSQL puts it in `paradedb`. |
-| `namespace paradedb { extension pg_search {} }` | schema `paradedb` | Also matches where `pg_search` is. |
-| `extension pg_search {}` | schema `public` | Fails: PostgreSQL installs `pg_search` only in schema `paradedb`. |
+| `extension pg_search {}` | schema `public` | Fails: `pg_search` installs only into its own schema, `paradedb`. |
 
 `pg_search` always installs into schema `paradedb`, which its control file names. Your columns and queries use its operators and types with no schema, so `paradedb` must be on the search path of every connection, the migration connection included. PostgreSQL's default search path (`"$user", public`) does not include it. Add it, for example for the whole database:
 
@@ -168,7 +167,7 @@ Where the declaration says the extension is:
 ALTER DATABASE mydb SET search_path TO "$user", public, paradedb;
 ```
 
-With `namespace unbound`, `prisma db verify` fails, naming the schema and the search path, when `paradedb` is not on it. With `namespace paradedb`, it does not check the search path.
+`prisma db verify` fails, naming the schema and the search path, when `paradedb` is not on it.
 
 `pg_search` requires the `vector` extension, and Prisma creates `pg_search` without `CASCADE`. The ParadeDB Docker image installs both in `template1`, so every new database on it has them. On another server, run `CREATE EXTENSION vector;` in the database before `prisma db init`.
 

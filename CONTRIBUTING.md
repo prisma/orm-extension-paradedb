@@ -40,7 +40,7 @@ pnpm build
 | Unit tests | `pnpm test` |
 | Unit tests with coverage and its threshold | `pnpm coverage` |
 | Tests against a ParadeDB server | `pnpm test:database` (see below) |
-| Committed contracts and migrations match their sources | `pnpm fixtures:check` |
+| The demo's committed contract matches its source | `pnpm fixtures:check` |
 | The packed tarball installs for an application | `pnpm check:publish-deps` |
 | A new application installs the tarball, emits a contract with a BM25 index, typechecks, and builds type declarations for a contract with and without this package | `pnpm check:application <empty folder>` |
 | Package manifests, the lockfile and the `prisma` CLI overrides | `pnpm lint:manifests` |
@@ -84,9 +84,9 @@ pnpm start -- match 'headphones'
 pnpm docker:down
 ```
 
-### The extension's contract and migrations
+### The demo's contract
 
-The extension ships a contract and migrations of its own, which install `pg_search` in the application's database. After you change `packages/orm-extension-paradedb/src/contract.prisma`, run `pnpm build:contract-space` in that package and commit the files it writes. [`DEVELOPING.md`](./DEVELOPING.md#the-contract-space) says more. `pnpm fixtures:emit` re-emits the package's contract, its head migrations and the demo's contract; `pnpm fixtures:check` does the same and fails when anything changed.
+The extension has no contract or migrations of its own: an application declares `pg_search` in its contract ([`DEVELOPING.md`](./DEVELOPING.md#the-application-declares-pg_search)). After you change `examples/paradedb-demo/prisma/contract.ts`, run `pnpm fixtures:emit`, which re-emits the demo's contract, and commit the files it writes; `pnpm fixtures:check` does the same and fails when anything changed.
 
 ## Developer Certificate of Origin (DCO)
 
@@ -138,7 +138,7 @@ In short, for each step from the installed release to the new one:
 1. Set every `@prisma/orm-*` entry under `peerDependencies` and `devDependencies` in `packages/orm-extension-paradedb/package.json`, and every one in `examples/paradedb-demo/package.json`, to the new version. Until release 8.0 that is one exact release candidate (`8.0.0-rc.N`). From release 8.0, the ranges the flow gives.
 2. Move the `prisma` CLI in `pnpm-workspace.yaml` to the version that depends on the same `@prisma/orm-toolchain`. If such a version exists, delete the `overrides` there. If none does yet, set each override to exactly the new version ([`DEVELOPING.md`](./DEVELOPING.md#the-prisma-cli-brings-its-own-copy-of-the-toolchain) says why).
 3. Run `pnpm install`.
-4. In `packages/orm-extension-paradedb`, run the pin check in step 3 of the extension flow and apply the step's extension upgrade instructions. The pin check is for the extension only; it fails on the demo by design. Then run `pnpm build`: the demo loads the built extension, and an extension built before the upgrade can fail to load in the new release. Then apply the skill's application flow (`references/upgrade-app.md`) to the demo, which is an application. When a step changes storage hashes (the hashes in the migrations and `migrations/refs/head.json`), delete the demo's migration folders under `migrations/paradedb/` before `prisma contract emit`, which writes them again from the rebuilt extension. Then run the checks above.
+4. In `packages/orm-extension-paradedb`, run the pin check in step 3 of the extension flow and apply the step's extension upgrade instructions. The pin check is for the extension only; it fails on the demo by design. Then run `pnpm build`: the demo loads the built extension, and an extension built before the upgrade can fail to load in the new release. Then apply the skill's application flow (`references/upgrade-app.md`) to the demo, which is an application. Then run the checks above.
 5. Commit the step on its own, as `chore: upgrade @prisma/orm-* to <version>`.
 
 If the flow gets something wrong for this repository, fix the flow in the ORM repository, so that the next outside author does not hit it too.
@@ -193,7 +193,7 @@ A real publish runs only from `main`. The workflow refuses any other branch, and
 
 Each night, the workflow `.github/workflows/compat-dev.yml` makes three runs:
 
-- **Against the dev packages.** It installs the newest `@prisma/orm-*` packages under npm's `dev` tag, which the ORM publishes from every push to its `main`, in place of the versions this repository declares, and points the `prisma` CLI's own copy of the toolchain at them too. Then it builds, typechecks, runs the unit and database tests, re-emits the contracts and migrations and fails on any difference (`pnpm fixtures:check`), and installs the packed package into a new application (`pnpm check:application`). A failure opens an issue labelled `compat-dev`, or comments on the one already open. Find out whether the ORM broke something this package relies on, which belongs in an issue on the ORM repository, or whether this package has to change before it moves to the next ORM release.
+- **Against the dev packages.** It installs the newest `@prisma/orm-*` packages under npm's `dev` tag, which the ORM publishes from every push to its `main`, in place of the versions this repository declares, and points the `prisma` CLI's own copy of the toolchain at them too. Then it builds, typechecks, runs the unit and database tests, re-emits the demo's contract and fails on any difference (`pnpm fixtures:check`), and installs the packed package into a new application (`pnpm check:application`). A failure opens an issue labelled `compat-dev`, or comments on the one already open. Find out whether the ORM broke something this package relies on, which belongs in an issue on the ORM repository, or whether this package has to change before it moves to the next ORM release.
 - **As an application installs it.** It installs the ORM's newest release under `latest` (before release 8.0, the newest release candidate), the newest `prisma` CLI, and no overrides, then runs `pnpm check:application` and the demo's database tests. A failure opens or updates an issue labelled `compat-application`. A failure means the package does not work with the newest ORM or CLI release as an application installs them. Before release 8.0 that usually means a new release candidate needs changes here: move onto it with the upgrade flow. A failure on the night after a new CLI release can also be pnpm's one-day minimum release age, and passes the next night.
 - **Whether a release is due.** It reads the package's version under npm's `latest` tag, the ORM's newest release under `latest`, and the toolchain the `prisma` CLI under `latest` depends on. It fails when the CLI is built on an ORM release newer than every one the published version's `@prisma/orm-framework` peer accepts, because a release built on the CLI's release is then both needed and possible. While the CLI is not built on a newer release, it passes and says so in its log. It also fails when it cannot tell which release the CLI is built on. A failure opens or updates an issue labelled `compat-published`. Before release 8.0 every new release candidate the CLI is built on makes it fail, because each version pins one: move onto that release candidate with the upgrade flow and release it.
 

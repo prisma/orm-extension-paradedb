@@ -2,7 +2,7 @@
 
 BM25 full-text search for Prisma ORM 8 on PostgreSQL, powered by [ParadeDB](https://paradedb.com)'s `pg_search`.
 
-The extension adds a `bm25` index type to your contract and ParadeDB's search operators and functions to your queries. Its own migrations install `pg_search` in your database.
+The extension adds a `bm25` index type to your contract and ParadeDB's search operators and functions to your queries. It does not install `pg_search`: your contract declares it, and your migrations create it. See [Declare `pg_search`](#declare-pg_search).
 
 > **Maturity level: Early Access.** Any release may change it. Until Prisma 8.0, its versions are Prisma's release candidates: write the same exact version as your other Prisma packages, such as `8.0.0-rc.28`. When a release candidate has no version of this package, stay on the newest one that has, or move to a later one that has: `8.0.0-rc.26` and `8.0.0-rc.27` have none, so go from `8.0.0-rc.25` straight to `8.0.0-rc.28`. From Prisma 8.0 its versions are `8.0.1-ea.N`: write `~8.0.1-ea.0`. See [Versions and support](https://github.com/prisma/orm/blob/main/docs/oss/versioning.md#maturity-levels).
 
@@ -14,7 +14,7 @@ Install it beside your database package, `@prisma/orm-postgres`:
 pnpm add @prisma/orm-extension-paradedb
 ```
 
-The package names `@prisma/orm-framework`, `@prisma/orm-family-sql` and `@prisma/orm-toolchain` as peer dependencies. Your application already lists them beside `@prisma/orm-postgres`, and they must be the versions this package accepts. pnpm, Yarn and Bun print a peer dependency warning when they are not, so read the warnings after installing.
+The package names `@prisma/orm-framework` and `@prisma/orm-family-sql` as peer dependencies. Your application already lists them beside `@prisma/orm-postgres`, and they must be the versions this package accepts. pnpm, Yarn and Bun print a peer dependency warning when they are not, so read the warnings after installing.
 
 Your database server must have ParadeDB's `pg_search` available to install. The [`paradedb/paradedb`](https://hub.docker.com/r/paradedb/paradedb) Docker image has it.
 
@@ -59,7 +59,13 @@ In a contract written in TypeScript, list the pack under `extensions` and declar
 ```ts
 import paradedb from '@prisma/orm-extension-paradedb/pack';
 import { int4Column, textColumn } from '@prisma/orm-postgres/adapter/column-types';
-import { defineContract, postgres18, postgresDriver } from '@prisma/orm-postgres/contract-builder';
+import {
+  defineContract,
+  extension,
+  postgres18,
+  postgresDriver,
+  unbound,
+} from '@prisma/orm-postgres/contract-builder';
 
 export const contract = defineContract(
   { requiredCapabilities: [...postgres18, ...postgresDriver], extensions: { paradedb } },
@@ -72,6 +78,7 @@ export const contract = defineContract(
     });
 
     return {
+      entities: [extension('pg_search', { namespace: unbound })],
       models: {
         Item: Item.sql(({ cols, constraints }) => ({
           table: 'item',
@@ -133,25 +140,51 @@ const rows = await db.orm.public.Item.where((item) => item.description.paradeDbM
   .all();
 ```
 
-## Installing `pg_search`
+## Declare `pg_search`
 
-The extension's own contract declares the `pg_search` PostgreSQL extension. When you run `prisma contract emit`, the extension's migrations are written under `migrations/paradedb/`, and `prisma db init`, `prisma db update` and `prisma db migrate` create `pg_search` if it is missing.
+Your contract declares the `pg_search` PostgreSQL extension; this package declares none. In PSL:
 
-The extension is declared without a schema, so it is found through the connection's search path: `prisma db sign` and `prisma db verify` accept it in a schema on that path, and fail, naming the schema and the search path, when it is elsewhere.
+```prisma
+namespace unbound {
+  extension pg_search {}
+}
+```
 
-`pg_search` always installs into schema `paradedb`, which its control file names, and PostgreSQL's default search path (`"$user", public`) does not include it. Add it, for example for the whole database:
+In a TypeScript contract, return `entities: [extension('pg_search', { namespace: unbound })]` from the `defineContract` callback, as in the example above, with `extension` and `unbound` from `@prisma/orm-postgres/contract-builder`.
+
+`prisma db init`, `prisma db update` and `prisma db migrate` then create `pg_search` if it is missing, and `prisma db sign` and `prisma db verify` check that it is installed. Without the declaration, Prisma neither creates nor checks it, and on a database that lacks it, creating a BM25 index fails.
+
+Where the declaration says the extension is:
+
+| Declaration | Where | For `pg_search` |
+| --- | --- | --- |
+| `namespace unbound { extension pg_search {} }` | any schema on the connection's search path, except Prisma's own schema `prisma` | Use this one. `pg_search` is created with no schema named, and PostgreSQL puts it in `paradedb`. |
+| `namespace paradedb { extension pg_search {} }` | schema `paradedb` | Also matches where `pg_search` is. |
+| `extension pg_search {}` | schema `public` | Fails: PostgreSQL installs `pg_search` only in schema `paradedb`. |
+
+`pg_search` always installs into schema `paradedb`, which its control file names. Your columns and queries use its operators and types with no schema, so `paradedb` must be on the search path of every connection, the migration connection included. PostgreSQL's default search path (`"$user", public`) does not include it. Add it, for example for the whole database:
 
 ```sql
 ALTER DATABASE mydb SET search_path TO "$user", public, paradedb;
 ```
 
-`pg_search` requires the `vector` extension. The ParadeDB Docker image installs both in `template1`, so every new database on it has them. On another server, run `CREATE EXTENSION vector;` in the database before `prisma db init`. Composing the pgvector extension does not install it first: extensions' migrations are applied in the order of their names, so `paradedb` runs before `pgvector`. A database that already has `pg_search` needs no migration: `prisma db sign` checks that it is installed and records the extension's contract signature.
+With `namespace unbound`, `prisma db verify` fails, naming the schema and the search path, when `paradedb` is not on it. With `namespace paradedb`, it does not check the search path.
+
+`pg_search` requires the `vector` extension, and Prisma creates `pg_search` without `CASCADE`. The ParadeDB Docker image installs both in `template1`, so every new database on it has them. On another server, run `CREATE EXTENSION vector;` in the database before `prisma db init`.
+
+### Upgrading from a version with a contract space
+
+Versions up to `8.0.0-rc.28` declared `pg_search` in a contract of their own and wrote its migrations under `migrations/paradedb/`. Upgrade this package together with Prisma ORM, then:
+
+1. Add the declaration above to your contract. `namespace unbound` matches what those versions declared, so a database they set up needs no change.
+2. Run `prisma contract emit`. It removes `migrations/paradedb/`. Keep `migrations/snapshots/`: Prisma reads it to recognise the old `paradedb` contract signature row as one it may remove.
+3. Run `prisma migration plan` and `prisma db migrate` as usual, or `prisma db sign` if you adopt databases that way. On a database that already has `pg_search`, its `CREATE EXTENSION IF NOT EXISTS` does nothing, and the command removes the old `paradedb` signature row.
 
 ## Entrypoints
 
 | Entrypoint | What it is |
 | --- | --- |
-| `/control` | The extension for `prisma.config.ts`: its contract, its migrations and its query operations. |
+| `/control` | The extension for `prisma.config.ts`: its query operations. |
 | `/runtime` | The extension for the client. |
 | `/pack` | The pack a TypeScript contract lists under `extensions`. It has no runtime imports. |
 | `/index-types` | The `bm25` index type and the shape of its options. |

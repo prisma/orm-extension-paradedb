@@ -37,18 +37,16 @@ pnpm typecheck
 pnpm lint                  # pnpm lint:fix fixes what it can
 pnpm test                  # unit tests (run pnpm build first)
 pnpm test:database         # against a ParadeDB server: see CONTRIBUTING.md
-pnpm fixtures:check        # committed contracts and migrations match their sources
+pnpm fixtures:check        # the demo's committed contract matches its source
 ```
 
 CONTRIBUTING.md lists every check CI runs.
 
-In `packages/orm-extension-paradedb`, `pnpm build:contract-space` re-emits the extension's contract after a change to `src/contract.prisma`.
-
 ## Core concepts
 
 - **The pack** (`/pack`) is what a TypeScript contract lists under `extensions`. It registers the `bm25` index type and names the query operation types.
-- **The control descriptor** (`/control`) is what `prisma.config.ts` lists under `extensions`. It carries the extension's own contract and migrations, which install `pg_search`, and the query operations.
+- **The control descriptor** (`/control`) is what `prisma.config.ts` lists under `extensions`. It carries the query operations. The extension has no contract or migrations of its own.
 - **The runtime descriptor** (`/runtime`) is what the client lists under `extensions`. It carries the query operations.
-- **The contract space** is the extension's own contract and migration history, applied beside the application's. See [`DEVELOPING.md`](DEVELOPING.md#the-contract-space).
+- **`pg_search`** is declared by the application, in its own contract, and created by its migrations. See [`DEVELOPING.md`](DEVELOPING.md#the-application-declares-pg_search).
 
 For how Prisma ORM itself works, read the [ORM repository's documentation](https://github.com/prisma/orm/tree/main/docs) and its [`prisma-8` skill](https://github.com/prisma/orm/tree/main/skills/prisma-8), which also ships inside the installed `@prisma/orm-*` packages.

@@ -9,14 +9,9 @@ packages/orm-extension-paradedb/   the published package
   src/exports/                     one file per entrypoint: control, index-types, operation-types, pack, runtime
   src/core/                        the query operations, the proximity chain, errors and constants
   src/types/                       the bm25 index type and the operation types
-  src/contract.prisma              the extension's own contract: it declares pg_search
-  src/contract.json, contract.d.ts emitted from contract.prisma by `pnpm build:contract-space`
-  migrations/                      the extension's migrations, which install pg_search
-  prisma.config.ts                 the config `prisma contract emit` reads, written with @prisma/orm-postgres/config
-  tsconfig.contract.json           typechecks the emitted contract.d.ts files without skipLibCheck
   test/                            unit tests
   test/database/                   tests against a ParadeDB server, through the prisma CLI
-examples/paradedb-demo/            an application that uses the package from the workspace
+examples/paradedb-demo/            an application that uses the package from the workspace; its contract declares pg_search
   test/database/                   BM25 searches against a ParadeDB server
 docker-compose.yaml                the ParadeDB server the database tests and the demo use, pinned by digest
 scripts/                           the repository's checks, run by CI and by hand
@@ -26,7 +21,7 @@ The package is hand-written TypeScript, built with tsdown into `dist/`, which is
 
 ## The package uses only what Prisma publishes
 
-Every import of Prisma ORM code goes through a published `@prisma/orm-*` entrypoint: `@prisma/orm-framework`, `@prisma/orm-family-sql` and `@prisma/orm-toolchain` in the shipped code, and also `@prisma/orm-target-postgres`, `@prisma/orm-postgres` and the `prisma` CLI in the contract build, the migrations and the tests. Nothing imports the ORM repository's private `@internal/*` or `@repo/*` packages, and nothing may.
+Every import of Prisma ORM code goes through a published `@prisma/orm-*` entrypoint: `@prisma/orm-framework` and `@prisma/orm-family-sql` in the shipped code, and also `@prisma/orm-target-postgres`, `@prisma/orm-postgres` and the `prisma` CLI in the tests and the demo. Nothing imports the ORM repository's private `@internal/*` or `@repo/*` packages, and nothing may.
 
 Why: this is the first Prisma 8 extension built outside the ORM repository, and it is built the way any outside author would build one. It must be possible to build, test and publish it from npm alone, and to hand it to another team. When the published packages lack something, we find out here first, and so does the ORM team. The ORM repository records the same rule for library integrations in [ADR 328](https://github.com/prisma/orm/blob/main/docs/architecture%20docs/adrs/ADR%20328%20-%20A%20library%20integration%20uses%20only%20published%20entrypoints%20and%20its%20models%20live%20in%20the%20application%20contract.md).
 
@@ -45,16 +40,13 @@ The package's `src/` folder, without the generated `contract.d.ts`, which is not
 - `@prisma/orm-family-sql/relational-core/ast`
 - `@prisma/orm-family-sql/relational-core/expression`
 - `@prisma/orm-family-sql/runtime`
-- `@prisma/orm-framework/contract/types`
 - `@prisma/orm-framework/utils/invariant-error`
 - `@prisma/orm-framework/utils/structured-error`
-- `@prisma/orm-toolchain/migration-tools/spaces`
 <!-- /entrypoints:shipped -->
 
-The contract build, the migrations, the tests and the demo also import:
+The tests and the demo also import:
 
 <!-- entrypoints:development -->
-- `@prisma/orm-family-sql/contract/normal-form`
 - `@prisma/orm-family-sql/operations`
 - `@prisma/orm-family-sql/orm-client`
 - `@prisma/orm-framework/utils/defined`
@@ -65,27 +57,24 @@ The contract build, the migrations, the tests and the demo also import:
 - `@prisma/orm-postgres/orm-client`
 - `@prisma/orm-postgres/runtime`
 - `@prisma/orm-postgres/static`
-- `@prisma/orm-target-postgres/target/migration`
-- `@prisma/orm-toolchain/migration-tools/aggregate`
-- `@prisma/orm-toolchain/migration-tools/hash`
+- `@prisma/orm-target-postgres/target/codec-types`
 <!-- /entrypoints:development -->
 
 ### How the package depends on the ORM
 
-The `@prisma/orm-*` packages that the shipped code imports are peer dependencies, at one exact version until release 8.0, and the same packages are development dependencies at the same version, for the build and the tests. A peer dependency means an application has one copy of each ORM package, shared by its client and this extension, and the package manager reports a version this extension does not accept. The [extension-upgrade flow](https://github.com/prisma/orm/blob/main/skills/prisma-8/references/upgrade-extension.md#exact-pin-rule) explains the rule; [`CONTRIBUTING.md`](./CONTRIBUTING.md#upgrading-to-a-new-prisma-orm-release) says how to move to a new release.
+The `@prisma/orm-*` packages that the shipped code imports are peer dependencies, at one exact version until release 8.0, and the same packages are development dependencies at the same version, for the build and the tests. `@prisma/orm-toolchain` is a development dependency only: the shipped code no longer imports it, and the demo, which lists it because `@prisma/orm-postgres` takes it as a peer, develops against the same version. A peer dependency means an application has one copy of each ORM package, shared by its client and this extension, and the package manager reports a version this extension does not accept. The [extension-upgrade flow](https://github.com/prisma/orm/blob/main/skills/prisma-8/references/upgrade-extension.md#exact-pin-rule) explains the rule; [`CONTRIBUTING.md`](./CONTRIBUTING.md#upgrading-to-a-new-prisma-orm-release) says how to move to a new release.
 
 `arktype` is an ordinary dependency, because the `bm25` index type validates its options with it.
 
-## The contract space
+## The application declares `pg_search`
 
-The extension owns a small contract and migrations of its own, which the ORM applies beside an application's: they install the `pg_search` extension. The descriptor in `src/exports/control.ts` imports the emitted `contract.json`, each migration's `migration.json` and `ops.json`, and `migrations/refs/head.json`, so they are bundled into `dist/control.mjs`.
+The extension has no contract or migrations of its own, and its control descriptor has no `contractSpace`. An application declares `pg_search` in its own contract, usually as `namespace unbound { extension pg_search {} }`, and its migrations create it; the [user guide](./packages/orm-extension-paradedb/README.md#declare-pg_search) says how.
 
-- After changing `src/contract.prisma`, run `pnpm build:contract-space` in the package. It runs `prisma contract emit` with `prisma.config.ts`, which uses the database package's `defineConfig`, as an application does. The emitted `contract.d.ts` imports its types from `@prisma/orm-postgres/contract-types`.
-- `pnpm typecheck` also checks the emitted `contract.d.ts` files, including the migration snapshots, without `skipLibCheck`, so a name the emitter imports that the published types module lacks fails the check.
-- The emitted `contract.d.ts` files are not published, so the package does not list `@prisma/orm-postgres`, which they import, as a peer. The tarball holds only `dist/` (`files` in the package's `package.json`), the descriptor bundles `contract.json` and the migrations' JSON as values, and no declaration in `dist/` imports a contract type: the published declarations import only `@prisma/orm-family-sql` and `@prisma/orm-framework`. `pnpm check:publish-deps` reads every JavaScript and declaration file in the tarball and fails on an import of a package that is not a dependency or a peer, so a change that ships a `contract.d.ts`, or a declaration that reaches one, fails there. Keep it that way: [ADR 329](https://github.com/prisma/orm/blob/main/docs/architecture%20docs/adrs/ADR%20329%20-%20An%20application%20lists%20the%20platform%20packages%20and%20our%20packages%20name%20each%20other%20as%20peers.md) says an extension lists the platform packages it uses and no facade, and lists a facade only when it uses that facade's own code, as the Supabase extension does with the client it wraps. Shipping the contract's types would tie this package to the PostgreSQL facade for types alone.
-- Each `migrations/<name>/migration.ts` re-emits its `ops.json` and `migration.json` when run: `pnpm exec tsx migrations/<name>/migration.ts`. A published migration's operations never change, so re-run only the newest ones. The oldest, `20260601T0000_install_pg_search_extension`, was emitted by an earlier release, and its `ops.json` is kept as it was published. Every migration's hashes (`from`, `to`, `migrationHash` and the snapshots it imports) were rewritten once, by the ORM's `contract-hash-inputs` script, for the first ORM release after `8.0.0-rc.25`, which computes every contract hash by new rules.
+Why: the Prisma ORM decided that an application owns its database's PostgreSQL extensions, and chooses the schema each one is in, so that every database it manages ends up with the same placement, which `prisma db verify` and `prisma db sign` check. Prisma refuses, when it loads the configuration, an extension whose contract declares a PostgreSQL extension. This package's contract declared only `pg_search`, so with that declaration gone it describes nothing the package installs, and the package carries no contract space, as the ORM's pgvector, PostGIS and citext extensions do not.
 
-The upgrade migration from the first head, `20261029T1342_declare_pg_search_extension`, runs `CREATE EXTENSION IF NOT EXISTS "pg_search" WITH SCHEMA "public"`, and `pg_search` can only be installed in schema `paradedb`. `20261129T0117_install_pg_search_from_first_head` goes from the first head straight to the current head with the statement the empty-database migration uses, so the published migration is no longer reached. No database that a version published from the Prisma ORM repository created can take the new route either: the ORM release after `8.0.0-rc.25` changed every hash, such a database's contract signature names the old hash of the first head, and an application signs each existing database at the extension's head when it upgrades (`prisma db sign`), which needs `pg_search` to be installed already. The changelog tells the owner of a database without it to create it by hand. The migration stays so that the migration history has a working route from every contract it names.
+Versions up to `8.0.0-rc.28` had a contract space, so databases they set up have a contract signature row for space `paradedb`, and applications have a `migrations/paradedb/` folder. `prisma contract emit` removes the folder, and the next command that writes contract signatures removes the row, recognising it by its contract in the application's `migrations/snapshots/`. So the demo keeps its snapshots.
+
+The package's id stays `paradedb`: applications list the extension by it.
 
 ## Code rules
 
@@ -109,9 +98,9 @@ What we found here is a case that check would not catch. When the workspace's OR
 
 Workaround: `overrides` in `pnpm-workspace.yaml` point the CLI's `@prisma/orm-toolchain` and `@prisma/orm-framework` at the version the package installs, so there is one copy. They exist only while no `prisma` release depends on the same toolchain: remove them as soon as one does, in the same change that moves to it. An application has no such overrides, and a leftover override would hide the mismatch an application meets. `pnpm lint:manifests` fails when an override differs from the installed version, when it is no longer needed, and when the CLI needs one that is missing; `pnpm check:publish-deps --for-publish`, which the publish workflow runs, refuses a tarball while any is present. `scripts/check-application.mjs` gives its scratch application the same overrides while they exist.
 
-### A pack cannot say that its extension requires another
+### A declared extension cannot bring the extensions it requires
 
-`pg_search` requires `vector`, and nothing in a pack can say so. A planned `CREATE EXTENSION` has no `CASCADE`, a pack's contract cannot declare `vector` beside the pgvector extension without the two conflicting when a command loads the configuration (ADR 321, decision 4), and contract spaces are applied in the order of their names (ADR 212), so composing pgvector does not install `vector` before `paradedb` needs it. Workaround: the user guide tells users to create `vector` themselves; see "Known problems in this package".
+`pg_search` requires `vector`, and a planned `CREATE EXTENSION` has no `CASCADE`, so declaring `pg_search` does not install `vector`. Workaround: the user guide tells users to create `vector` themselves; see "Known problems in this package".
 
 ### The ORM's checks of an extension's data types and codecs are not published
 
@@ -121,7 +110,7 @@ The ORM repository checks every extension it ships against rules a pack author d
 
 It is checked by a test in `packages/orm-extension-paradedb/test/database/journey.test.ts` that asserts the problem, so the test fails once it is fixed: then remove the entry and make the test assert success.
 
-- **`pg_search` requires `vector`, and the migrations do not create it.** `pg_search.control` names `requires = 'vector'`, and the migrations run `CREATE EXTENSION IF NOT EXISTS "pg_search"` without `CASCADE`. On the ParadeDB image every new database already has both, from `template1`, so applications there do not meet this; a database without `vector` does, and the user guide tells its owner to run `CREATE EXTENSION vector;` first. A migration cannot fix it now: a second migration from the empty contract would lose the tie-break to the existing one, declaring `vector` in this package's contract would conflict with the pgvector extension, which declares it too, and any move of the head makes every existing database fail `db verify` until it migrates. When the head next moves for its own reasons, write that move's empty-database migration with `CREATE EXTENSION IF NOT EXISTS "pg_search" CASCADE`, edited by hand in its `migration.ts`.
+- **Declaring `pg_search` does not install `vector`, which it requires.** `pg_search.control` names `requires = 'vector'`, and Prisma creates a declared extension with `CREATE EXTENSION IF NOT EXISTS "pg_search"`, without `CASCADE`. On the ParadeDB image every new database already has both, from `template1`, so applications there do not meet this; a database without `vector` does, and the user guide tells its owner to run `CREATE EXTENSION vector;` first. The fix belongs in the Prisma ORM, which plans the statement.
 
 ## Publishing
 
@@ -157,14 +146,14 @@ For any author outside the ORM repository:
 
 - the root tooling: `biome.jsonc` with `biome-plugins/` (no bare casts, no bare throws, the restricted imports), `tsconfig.base.json`, `.husky/` and `lint-staged.config.mjs`, `scripts/check-commit-signoff.mjs`, `.tool-versions`, `.gitattributes`, `.gitignore`;
 - `pnpm-workspace.yaml`'s lasting settings: `blockExoticSubdeps`, `minimumReleaseAge`, `trustPolicy`, `fetchRetries` and the catalog. Its `overrides` for the `prisma` CLI, when present, are temporary: they exist only while no `prisma` release depends on the toolchain the package installs. Do not copy them. The nightly runs add the release-age exclusions they need themselves;
-- `scripts/`, apart from `regen-head-migrations.mjs`, which only an extension with a contract space needs. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
+- `scripts/`. The scripts read the package's name, folder, repository and license from the manifests (`scripts/workspace.mjs`): the published package is the one workspace member without `"private": true`, and the repository and license are the root `package.json`'s. The rules for the 8.0 release candidates in `check-manifests.mjs` stop applying at release 8.0;
 - `.github/workflows/ci.yml` apart from the `test-database` job, `publish.yml` (the package's folder is in its `paths` and its publish steps), `compat-dev.yml` apart from its database steps (its runs and `scripts/use-orm-tag.mjs` are general), the setup action and Dependabot;
 - `.agents/rules/`, `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md` apart from its database and demo sections;
 - the CLI-driven test helpers: `test/support/prisma-cli.ts`, the declaration-emit test, the space-id test and the PSL round trip.
 
 For a package Prisma publishes, also: `.github/workflows/pr-code-security.yml`, which calls the Prisma organisation's shared workflow with its secrets; `CODEOWNERS`, which names a Prisma team; the issue templates' links; and the `@prisma` scope, on which publishing needs Prisma's rights. A community package is named `prisma-orm-<name>` instead (ADR 308), chooses its own license, and sets up its own secret scanning.
 
-ParadeDB's own, replace: the package's source, contract and migrations; `docker-compose.yaml`, the database tests and `test/support/paradedb-server.ts`; the demo.
+ParadeDB's own, replace: the package's source; `docker-compose.yaml`, the database tests and `test/support/paradedb-server.ts`; the demo.
 
 What to change in a copy: the root `package.json`'s `name`, `license` and `repository`; the package's `name`, `repository` and `keywords`; `CODEOWNERS`; the `CI` job's list of jobs, if the jobs change; and `DEVELOPING.md`'s entrypoint lists, which `pnpm lint:entrypoints` then keeps true.
 

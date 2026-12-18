@@ -4,6 +4,9 @@ Changes to `@prisma/orm-extension-paradedb`, newest first. A change goes under `
 
 ## Unreleased
 
+- **The extension no longer declares or installs `pg_search`: your contract declares it.** Prisma ORM now leaves each PostgreSQL extension to the application, in the schema it chooses, and refuses an extension package whose own contract declares one, so this package has no contract, no migrations and no `migrations/paradedb/` folder any more. Its index type, search functions and entrypoints are unchanged. Upgrade it together with Prisma ORM, then add `namespace unbound { extension pg_search {} }` to your PSL contract, or `entities: [extension('pg_search', { namespace: unbound })]` to a TypeScript one, which matches what earlier versions declared. Run `prisma contract emit`, which removes `migrations/paradedb/`, and keep `migrations/snapshots/`. Then run `prisma migration plan` and `prisma db migrate`, or `prisma db sign`, as usual: on a database that has `pg_search` nothing is created, and the command removes the old `paradedb` contract signature row. `paradedb` must stay on the search path of every connection. The user guide's [Declare `pg_search`](./packages/orm-extension-paradedb/README.md#declare-pg_search) has the details.
+- **The package no longer names `@prisma/orm-toolchain` as a peer dependency.** Only the removed contract space used it. An application still lists it, as `@prisma/orm-postgres` takes it as a peer.
+
 ## 8.0.0-rc.28
 
 The first version published from this repository. It is built for Prisma ORM `8.0.0-rc.28` and the `prisma` CLI `8.0.0-rc.39`. Prisma ORM `8.0.0-rc.26` and `8.0.0-rc.27` have no version of this package: upgrade from `8.0.0-rc.25` straight to `8.0.0-rc.28`.

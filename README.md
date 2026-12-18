@@ -13,7 +13,7 @@ const rows = await db.orm.public.Item.where((item) => item.description.paradeDbM
   .all();
 ```
 
-**[The user guide](./packages/orm-extension-paradedb/README.md)** covers installing the package, declaring a BM25 index, the search functions, and how the extension installs `pg_search` in your database. It is also the page npm shows for the package.
+**[The user guide](./packages/orm-extension-paradedb/README.md)** covers installing the package, declaring a BM25 index, the search functions, and how to declare `pg_search` in your contract. It is also the page npm shows for the package.
 
 ## What is in this repository
 

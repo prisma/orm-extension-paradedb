@@ -1,7 +1,7 @@
 # The ParadeDB server the database tests and the demo run against, pinned by digest. CI starts the same one.
 services:
   paradedb:
-    image: paradedb/paradedb:0.27.1-pg18@sha256:5b4acb9de782433c2c990d2285dcc66db7bf85a1f3b2bc2025ac4660408193e3
+    image: paradedb/paradedb:v0.28.0-pg18@sha256:1dd713d6ea329e63ff60cff28c910162909aa59b4fc233b074bfeabd850fbf4c
     ports:
       - "5434:5432"
     environment:

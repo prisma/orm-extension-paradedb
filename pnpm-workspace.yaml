@@ -10,20 +10,20 @@ blockExoticSubdeps: true
 fetchRetries: 5
 
 catalog:
-  '@biomejs/biome': 2.6.6
+  '@biomejs/biome': 2.6.11
   '@prisma/cli-engine': 0.12.2
   '@types/node': 26.1.2
-  '@vitest/coverage-v8': 5.0.0-rc.2
+  '@vitest/coverage-v8': 5.0.5
   '@types/pg': 8.20.4
   arktype: ^2.2.9
   dotenv: ^17.4.2
   pg: 8.22.0
   prisma: 8.0.0-rc.45
-  temporal-polyfill: ^1.0.8
+  temporal-polyfill: ^1.0.9
   tsdown: 0.22.14
-  tsx: ^4.23.15
+  tsx: ^4.23.16
   typescript: 5.9.3
-  vitest: 5.0.0-rc.2
+  vitest: 5.0.5
   yaml: 2.9.1
 
 cleanupUnusedCatalogs: true
